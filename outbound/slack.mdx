@@ -67,7 +67,7 @@ An organization can have up to 20 Slack channels.
 | Workflow step started | A [deployment group](/setup/deployments)'s workflow begins a step, or begins it again after somebody retries it. |
 | Workflow waiting for approval | A workflow reaches a step that holds the rollout until somebody approves it. |
 | Workflow step completed | Every device a step covers is on the release's firmware, or somebody approved an approval step. |
-| Workflow step failed | Too many of a step's devices fail to update, and the rollout stops there. |
+| Workflow step failed | Too many of a step's devices fail to update, or get worse while a monitor step watches them, and the rollout stops there. |
 | Workflow step skipped | Somebody skips a step. |
 | Product notifications | NervesHub adds something to a product's [Notifications](/management/notifications) page, such as a halted deployment workflow or a webhook it turned off. |
 
@@ -111,7 +111,7 @@ A device rebooted from Slack is not rebooted again from Slack for a minute. A do
 
 ## Act on deployment workflows from Slack
 
-A **Workflow waiting for approval** message has an **Approve** button. A **Workflow step failed** message has **Retry** and **Skip**. Each asks for confirmation, then does what the same button on the deployment group's page does, as your linked NervesHub user. Both messages also have **Open in NervesHub**, which opens the deployment group.
+A **Workflow waiting for approval** message has an **Approve** button. A **Workflow step failed** message has **Retry** and **Skip**. For a [monitor step](/concepts/deployment-workflows#watch-updated-devices), **Retry** reads **Watch again**. Each asks for confirmation, then does what the same button on the deployment group's page does, as your linked NervesHub user. Both messages also have **Open in NervesHub**, which opens the deployment group.
 
 Your role needs the **Create, edit and approve releases** permission. The built-in **Manage** and **Admin** roles have it.
 

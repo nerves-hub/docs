@@ -150,12 +150,12 @@ The `nh deployment release` commands need a server with the release API, and des
 
 ### Credentials for CI
 
-`NERVES_HUB_TOKEN` currently holds your user access token. It works on every NervesHub version, but it can do everything you can do, in every organization you belong to, and it stops working when your account is deleted.
+`NERVES_HUB_TOKEN` currently holds your user access token. It can do everything you can do, in every organization you belong to, and it stops working when your account is deleted.
 
-Today, you can move the token to a user that holds a custom role with only the two permissions the pipeline uses. [Part 4](#give-approvers-and-ci-their-own-roles) creates that role as `CI`. Later, a product API key is the better fit: it reaches `my_app` only, holds a role of its own, and keeps working when the person who created it leaves.
+A product API key is the better fit. It reaches `my_app` only, holds a role of its own, and keeps working when the person who created it leaves. If you keep a user access token, move it to a user that holds a custom role with only the two permissions the pipeline uses. [Part 4](#give-approvers-and-ci-their-own-roles) creates that role as `CI`.
 
 <Note>
-  Product API keys are on the NervesHub main branch but in no tagged release as of NervesHub 2.5.4. On 2.5.4 and earlier, keep the user access token.
+  Product API keys need NervesHub 2.6.0 or later. On earlier versions, keep the user access token.
 </Note>
 
 To switch to a product API key:
@@ -246,12 +246,14 @@ Save this as `production-workflow.json`:
 - **Rest of the fleet** updates every device no earlier step claimed.
 
 <Warning>
-  Always set `match_limit`. A step that has `matching_conditions` but no `match_limit` covers at most 10 devices, however many carry the tag. The others wait for the catch-all step, behind the approval.
+  Always set how many devices a step covers. A step that has `matching_conditions` but neither `match_limit` nor `match_percent` covers at most 10 devices, however many carry the tag. The others wait for the catch-all step, behind the approval.
 </Warning>
 
 ### Upload it
 
-Open the `production` group's **Settings** tab. On the **Workflow** card, select **Upload** and pick the file. Once the group has a workflow, the button reads **Replace**. The card then lists the three steps. An invalid file is rejected with the path of each problem.
+Open the `production` group's **Settings** tab. On the **Workflow** card, select **Upload JSON** and pick the file. On NervesHub 2.6.1 and earlier the button reads **Upload**. The card then lists the three steps. An invalid file is rejected with the path of each problem.
+
+You can also build the same steps in the web UI. See [Build a workflow](/concepts/deployment-workflows#build-a-workflow).
 
 The workflow applies from the next [release](/deployments/releases). The current release carries on as it was.
 
@@ -502,7 +504,7 @@ Custom roles need NervesHub 2.5.4 or later. You need the built-in **Admin** role
 Approving a step and creating a release are the same permission, so the two roles differ only in what else they hold. Neither can change group settings, signing keys or device tags.
 
 <Note>
-  A product API key can take the `CI` role instead of a user. Product API keys are on the NervesHub main branch but in no tagged release as of NervesHub 2.5.4. See [Credentials for CI](#credentials-for-ci).
+  A product API key can take the `CI` role instead of a user. Product API keys need NervesHub 2.6.0 or later. See [Credentials for CI](#credentials-for-ci).
 </Note>
 
 ### Require two-factor authentication

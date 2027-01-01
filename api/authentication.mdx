@@ -16,7 +16,7 @@ The API accepts two kinds of credential. Both go in the same header.
 | Best for | Your own scripts and the `nh` CLI on your machine | CI and other automation |
 
 <Note>
-  Product API keys are on the NervesHub main branch but in no tagged release as of NervesHub 2.5.4. An instance running 2.5.4 or earlier only accepts user access tokens.
+  Product API keys need NervesHub 2.6.0 or later. An instance on an earlier version only accepts user access tokens.
 </Note>
 
 ## Send the credential
@@ -115,7 +115,7 @@ curl -H "Authorization: Bearer $NERVES_HUB_TOKEN" \
 A product API key is a credential for automation that has no person's account behind it. It works on one product only, holds a role of its own, and keeps working when the person who created it leaves the organization.
 
 <Note>
-  Product API keys are on the NervesHub main branch but in no tagged release as of NervesHub 2.5.4.
+  Product API keys need NervesHub 2.6.0 or later.
 </Note>
 
 ### Create a key

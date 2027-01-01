@@ -106,39 +106,90 @@ Limits:
 
 ## Bulk import
 
-Bulk import creates devices, with their certificates, from a manifest. The only format NervesHub reads is the Microchip Trust&Go manifest: the JSON file Microchip supplies with pre-provisioned ATECC608 secure elements. Each entry's `header.uniqueId` becomes the device identifier, and the first `x5c` certificate in its `publicKeySet` is registered to the device.
+Bulk import creates many devices in a product from one file. It needs the `device:create` permission. NervesHub reads two formats:
 
-There is no import form in the web UI. Use the CLI or the API. Both need the `device:create` permission.
+| Format | What it is | Import it with |
+| --- | --- | --- |
+| Devices CSV | The file a devices list [exports](#export), from this product, another one or another instance | The web UI, `nh` or the API |
+| Microchip Trust&Go manifest | The JSON file Microchip supplies with pre-provisioned ATECC608 secure elements | `nh` or the API |
 
-<Steps>
-  <Step title="Check the manifest">
+A file holds at most 10,000 devices.
+
+<Note>
+  CSV import is on the main branch and not in a tagged release as of NervesHub 2.6.1 and `nh` 0.1.2. Earlier versions read only the Trust&Go manifest.
+</Note>
+
+### Import a devices CSV
+
+Each device is created with its description, tags and, when the file has them, its certificates.
+
+- Only the `identifier` column is required. Columns are matched by name, in any order.
+- The `product` and `org` columns are ignored. Devices go into the product you import into.
+- Any other column is refused.
+
+Identifiers are unique across the whole instance, deleted devices included. A device that already exists, in any product, is not added again. To move a device to another product, use [**Move to product**](#bulk-actions).
+
+<Tabs>
+  <Tab title="Web UI">
+    On the **Devices** page, open the menu at the top of the list (**Import and export**) and choose **Import devices…**. Choose the CSV file, then click **Import**.
+  </Tab>
+  <Tab title="nh">
     ```bash
-    nh device import manifest.json --dry-run
+    nh device import devices.csv --dry-run
+    nh device import devices.csv
     ```
-
-    `--dry-run` checks every entry the way the server reads it and sends nothing. It needs no login.
-  </Step>
-  <Step title="Import it">
+  </Tab>
+  <Tab title="API">
     ```bash
-    nh device import manifest.json --tag batch-7 --tag eu
+    curl -X POST \
+      -H "Authorization: Bearer $NERVES_HUB_TOKEN" \
+      -H "Content-Type: text/csv" \
+      --data-binary @devices.csv \
+      https://manage.nervescloud.com/api/orgs/acme/products/my_app/devices/import
     ```
+  </Tab>
+</Tabs>
 
-    `--tag` puts the same tags on every new device. Pass `-` instead of a file to read the manifest from standard input. `nh` sends nothing unless every entry is good.
-  </Step>
-  <Step title="Check the result">
-    NervesHub creates the devices in the background. When it finishes, it posts a notification on the product's **Notifications** page saying how many devices were added and how many failed.
+If any row cannot be read, nothing is imported and you are told which rows to fix.
 
-    An entry can fail there for reasons `nh` cannot see, such as an identifier or certificate already in use.
-  </Step>
-</Steps>
+### Import a Trust&Go manifest
 
-The API endpoint is `POST /api/orgs/{org}/products/{product}/devices/import`, with the manifest as the JSON body.
+Each entry's `header.uniqueId` becomes the device identifier. The first `x5c` certificate in its `publicKeySet` is registered to the device.
+
+```bash
+# Check every entry and send nothing. Needs no login.
+nh device import manifest.json --dry-run
+
+# Import it, tagging every device
+nh device import manifest.json --tag batch-7 --tag eu
+```
+
+Pass `-` instead of a file to read the manifest from standard input. `nh` sends nothing unless every entry is good.
+
+Through the API, send the manifest as the JSON body of `POST /api/orgs/{org}/products/{product}/devices/import`.
+
+### Check the result
+
+NervesHub creates the devices in the background. When it finishes, it posts a notification on the product's **Notifications** page saying how many devices were added and how many failed. A device can still fail there, for example because its identifier or certificate is already in use.
 
 ## Export
 
-The download button at the top of the devices list (**Export devices**) downloads a CSV of the devices that match the current tab, filters, and query.
+At the top of the devices list, open the menu (**Import and export**) and choose **Export as CSV**. The file has the devices that match the current tab, filters, and query. Its columns are `identifier`, `description`, `tags`, `product`, and `org`.
 
-The file is named `<product>-devices.csv`. Its columns are `identifier`, `description`, `tags`, `product`, `org`, and `certificates`.
+**Export with certificates** adds a `certificates` column. Certificates hold no private keys. A device's own [shared secrets](/auth/shared-secret) are never exported.
+
+You can export from `nh` and the API too:
+
+```bash
+nh device export --file devices.csv
+nh device export --include-certificates --query 'tags contains "prod"' > prod.csv
+```
+
+The API endpoint is `GET /api/orgs/{org}/products/{product}/devices/export`. It takes the same filters and sort as the device list, and `include_certificates=true`. It returns every match, without pages.
+
+<Note>
+  The menu, the choice to leave certificates out, and export from `nh` and the API are on the main branch and not in a tagged release as of NervesHub 2.6.1 and `nh` 0.1.2. On 2.6.1 and earlier, a download button (**Export devices**) gives a CSV that always has the `certificates` column.
+</Note>
 
 ## Query from the CLI and API
 

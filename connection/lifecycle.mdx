@@ -214,7 +214,7 @@ iex> :alarm_handler.get_alarms()
 For how a revert is detected, see [Applying updates](/updates/applying-updates).
 
 <Note>
-  Support for devices that sleep is on the main branch of `nerves_hub_link` and is not in a tagged release as of 2.14.0. With it, a device that tells NervesHub it is going to sleep sets `NervesHubLink.Disconnected` with `[reason: :asleep]`. See [Sleeping devices](/management/sleeping-devices).
+  From `nerves_hub_link` 2.15.0, a device that tells NervesHub it is going to sleep sets `NervesHubLink.Disconnected` with `[reason: :asleep]`. See [Sleeping devices](/management/sleeping-devices).
 </Note>
 
 ## Client identification
