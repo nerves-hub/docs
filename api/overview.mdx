@@ -132,7 +132,20 @@ A paginated response carries a `pagination` object beside `data`.
 }
 ```
 
-The device list also takes `sort` (a column name), `sort_direction` (`asc` or `desc`, default `asc`) and `filters`. See the endpoint reference for the filter keys.
+A page holds at most 100 records. A larger `page_size` is lowered to 100, and `page_size` in the response says what was used. Keep requesting pages until `page_number` reaches `total_pages`. A client that stops at the first page shorter than it asked for can stop too early.
+
+Both lists take `filters`, such as `filters[search]=cleanup` for support scripts. See the endpoint reference for the filter keys. The device list also takes `sort` and `sort_direction`:
+
+| Parameter | Values | Default |
+| --- | --- | --- |
+| `sort` | `identifier`, `connection_established_at`, `connection_last_seen_at`, `tags` | `identifier` |
+| `sort_direction` | `asc`, `desc` | `asc` |
+
+Since NervesHub 2.6.0, a value these lists cannot use gets a `422` with the reason in `detail`. Earlier versions ignored it. That covers:
+
+- a `page` or `page_size` that is not a whole number of 1 or more
+- a filter key the list does not have, or a value the filter does not take
+- an unknown `sort` or `sort_direction` on the device list
 
 Device logs and device metrics are not paged. They take `limit` (1 to 1000, default 100), `since`, `before` and `order`.
 
@@ -170,7 +183,7 @@ A validation error lists messages by field instead.
 | `403 Forbidden` | The organization requires [two-factor authentication](/access/two-factor) and the token's user has not set it up. |
 | `404 Not Found` | The organization, product or resource does not exist, or the credential cannot see it. A product API key gets `404` for any organization or product other than its own. |
 | `409 Conflict` | The request conflicts with current state, for example sending firmware to a device that is already updating. |
-| `422 Unprocessable Entity` | Validation failed, or the uploaded file was refused (wrong format, bad signature, wrong product). |
+| `422 Unprocessable Entity` | Validation failed, a list was given a [page, filter or sort](#pagination) it does not take, or the uploaded file was refused (wrong format, bad signature, wrong product). |
 | `429 Too Many Requests` | Too many CLI sign-in requests from one address. See [Rate limits](#rate-limits). |
 | `501 Not Implemented` | Device logs or metrics were requested from an instance with no analytics database. See [Feature prerequisites](/hosting/feature-prerequisites#clickhouse). |
 | `500 Internal Server Error` | Unexpected server failure. |
