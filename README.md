@@ -1,55 +1,64 @@
-# Mintlify Starter Kit
+# NervesHub documentation
 
-Use the starter kit to get your docs deployed and ready to customize.
+The source for the NervesHub and NervesCloud documentation site. It covers connecting devices, shipping firmware, managing a fleet, the `nh` CLI, the HTTP and device APIs, and hosting NervesHub yourself.
 
-Click the green **Use this template** button at the top of this repo to copy the Mintlify starter kit. The starter kit contains examples with
+[NervesHub](https://github.com/nerves-hub/nerves_hub_web) is an open-source firmware update and device management platform. [NervesCloud](https://nervescloud.com) is the hosted version.
 
-- Guide pages
-- Navigation
-- Customizations
-- API reference pages
-- Use of popular components
+The site is built with [Mintlify](https://mintlify.com/docs). Pages are MDX files, and `docs.json` holds the navigation, theme and redirects.
 
-**[Follow the full quickstart guide](https://starter.mintlify.com/quickstart)**
+## Preview your changes
 
-## AI-assisted writing
-
-Set up your AI coding tool to work with Mintlify:
+Install the [Mintlify CLI](https://www.npmjs.com/package/mint):
 
 ```bash
-npx skills add https://mintlify.com/docs
-```
-
-This command installs Mintlify's documentation skill for your configured AI tools like Claude Code, Cursor, Windsurf, and others. The skill includes component reference, writing standards, and workflow guidance.
-
-See the [AI tools guides](/ai-tools) for tool-specific setup.
-
-## Development
-
-Install the [Mintlify CLI](https://www.npmjs.com/package/mint) to preview your documentation changes locally. To install, use the following command:
-
-```
 npm i -g mint
 ```
 
-Run the following command at the root of your documentation, where your `docs.json` is located:
+Run it from the root of this repository, where `docs.json` is:
 
-```
+```bash
 mint dev
 ```
 
-View your local preview at `http://localhost:3000`.
+The preview is at `http://localhost:3000`. If it does not start, run `mint update` to get the latest CLI.
 
-## Publishing changes
+Before you open a pull request, check for broken links:
 
-Install our GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app) to propagate changes from your repo to your deployment. Changes are deployed to production automatically after pushing to the default branch.
+```bash
+mint broken-links
+```
 
-## Need help?
+## Where things are
 
-### Troubleshooting
+| Path | What it covers |
+| --- | --- |
+| `index.mdx`, `introduction.mdx`, `quickstart.mdx`, `architecture.mdx`, `terminology.mdx` | Getting started |
+| `guides/` | Step-by-step guides for a device and a fleet |
+| `setup/` | Products, devices, firmware and deployment groups |
+| `auth/`, `connection/` | How devices authenticate and stay connected |
+| `updates/`, `deployments/` | Firmware formats, updates, releases and rollouts |
+| `concepts/` | Firmware signing, PKI and deployment workflows |
+| `extensions/` | Health, geo, logging and the other device extensions |
+| `management/` | Running a fleet: devices, health, insights and notifications |
+| `access/` | Roles, two-factor authentication and the audit log |
+| `outbound/` | Webhooks, chat integrations, the event stream and CI/CD |
+| `hosting/` | Running your own instance |
+| `integrations/` | Device clients: Nerves, AtomVM, Linux and Yocto |
+| `cli/` | The `nh` CLI |
+| `api/`, `device-api/` | The HTTP API and the device WebSocket API |
 
-- If your dev environment isn't running: Run `mint update` to ensure you have the most recent version of the CLI.
-- If a page loads as a 404: Make sure you are running in a folder with a valid `docs.json`.
+The HTTP API's endpoint pages are generated from NervesHub's OpenAPI spec, so change those in [`nerves_hub_web`](https://github.com/nerves-hub/nerves_hub_web).
 
-### Resources
-- [Mintlify documentation](https://mintlify.com/docs)
+## Contribute
+
+1. Create a branch and make your change. [AGENTS.md](AGENTS.md) has the style rules.
+2. Add a new page to `docs.json`, or it will not appear in the navigation.
+3. If you move or rename a page, add a redirect from its old path in `docs.json`.
+4. Say which NervesHub or client version a feature needs. If it is not in a tagged release yet, say that.
+5. Open a pull request against `main`.
+
+Changes merged to `main` are published automatically.
+
+## Get help
+
+Report a mistake in the docs as an [issue](https://github.com/nerves-hub/docs/issues). For help with NervesHub, join us on [Discord](https://discord.gg/Xb4pedSDy9).

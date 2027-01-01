@@ -81,6 +81,10 @@ Each permission first appears at one built-in role. Every role above it has it t
 | Devices | Turn a device's updates on or off | `device:toggle-updates` | **Manage** |
 | Devices | Clear a device's [penalty box](/deployments/rollout-controls) | `device:clear-penalty-box` | **Manage** |
 | Devices | Move a device into a deployment group | `device:set-deployment-group` | **Manage** |
+| Anomalies | Dismiss [anomalies](/management/health-monitoring#anomalies) and outliers | `anomaly:dismiss` | **Manage** |
+| Anomalies | Say whether anomalies were useful | `anomaly:feedback` | **Manage** |
+| Anomalies | Choose the metrics anomalies watch | `anomaly:configure` | **Manage** |
+| Health detections | [Dismiss](/management/health-monitoring#dismiss-a-detection) thresholds, flapping connections, failing updates and alarms | `health_detection:dismiss` | **Manage** |
 | Firmware and archives | Download firmware | `firmware:download` | **Manage** |
 | Firmware and archives | Upload firmware | `firmware:upload` | **Manage** |
 | Firmware and archives | Delete firmware | `firmware:delete` | **Manage** |
@@ -98,7 +102,9 @@ Each permission first appears at one built-in role. Every role above it has it t
 | Support scripts | Edit support scripts | `support_script:update` | **Manage** |
 | Support scripts | Delete support scripts | `support_script:delete` | **Manage** |
 
-The **Permission** column is the label on the role form. The identifier is the name other pages in these docs use when they say which permission an action needs.
+The **Permission** column says what each permission allows, close to its label on the role form. The identifier is the name other pages in these docs use when they say which permission an action needs.
+
+The **Anomalies** and **Health detections** permissions are on the main branch and are not in a tagged release as of NervesHub 2.6.1.
 
 ## Custom roles
 
@@ -154,8 +160,8 @@ Leave the tags empty for a role that sees every device in the organization.
 
 A tag-scoped role has these limits:
 
-- It can only be given permissions that act on a single device: editing, tagging, deleting, restoring and destroying a device, the remote console, the local shell, identify, reboot, reconnect, pushing firmware, turning updates on or off, clearing the penalty box, moving the device into a deployment group, and running support scripts.
-- Pages built from all of a product's devices are closed to its members. That includes Insights, deployment groups, firmware, archives, errors, product notifications and product settings.
+- It can only be given permissions that act on a single device: editing, tagging, deleting, restoring and destroying a device, the remote console, the local shell, identify, reboot, reconnect, pushing firmware, turning updates on or off, clearing the penalty box, moving the device into a deployment group, running support scripts, and dismissing health detections and anomalies or rating anomalies.
+- Pages built from all of a product's devices are closed to its members. That includes Insights, deployment groups, firmware, archives, errors, product notifications and product settings. [Health signals](/management/health-monitoring#the-health-signals-page) stays open, and covers only the devices they can see.
 - When a tag change takes a device out of a member's reach, the console, shell or device page they have open for it closes.
 
 ## Roles and the API

@@ -90,17 +90,17 @@ When the group is paused, or a workflow step is waiting for approval or has stop
 
 The **Stats** tab shows how the group's releases went. It opens on the current release. A select switches to another release or to all of them. With all releases selected, the tab shows the same four figures across every release and a **Releases** table.
 
-| Section | What it shows | Needs ClickHouse |
-| --- | --- | --- |
-| **Succeeded**, **Failed attempts**, **Typical update** | The share of updates that succeeded, how many attempts failed, and the median update time | Yes |
-| **Downloaded** | How much devices downloaded, and how much delta updates saved | No |
-| **Attempts over time** | Update attempts over the release's life | Yes |
-| **How long updates took** | Updates grouped by duration | Yes |
-| **Downloads** | What the successful updates downloaded, compared with every device taking the full firmware | No |
-| **Why updates failed** | Failed attempts grouped by reason | Yes |
-| **By the version devices came from** | One row per source version, with a **Download** column that reads **Delta** or **Full** | Yes |
+| Section | What it shows |
+| --- | --- |
+| **Succeeded**, **Failed attempts**, **Typical update** | The share of updates that succeeded, how many attempts failed, and the median update time |
+| **Downloaded** | How much devices downloaded, and how much delta updates saved |
+| **Attempts over time** | Update attempts over the release's life |
+| **How long updates took** | Updates grouped by duration |
+| **Downloads** | What the successful updates downloaded, compared with every device taking the full firmware |
+| **Why updates failed** | Failed attempts grouped by reason |
+| **By the version devices came from** | One row per source version, with a **Download** column that reads **Delta** or **Full** |
 
-On an instance without ClickHouse, the sections that need it read "This server doesn't keep update outcomes." See [ClickHouse](/hosting/clickhouse).
+The tab does not need ClickHouse since NervesHub 2.6.0. Releases from before the instance kept update outcomes show a dash.
 
 ## How devices join a group
 
