@@ -48,7 +48,7 @@ A deployment group connects firmware to the devices that should run it. It holds
     | `--notes`           | Notes describing the group, up to 1,000 characters.                                                                |
     | `--state`           | `on` turns the group on once it exists. Without it the group starts off.                                           |
 
-    In the web UI, open **Deployment groups** and select **New deployment group**. The form asks for **Name**, **Delta updates**, **Notes**, **Platform**, **Architecture**, **Firmware**, **Tag(s) distributed to**, **Tag matching** and **Version requirement**.
+    In the web UI, open **Deployment groups** and select **New deployment group**. The form asks for **Name**, **Delta updates**, **Notes**, **Platform**, **Architecture**, **Firmware**, **Tag(s) distributed to**, **Tag matching** and **Version requirement**. Under **How each release rolls out**, keep **All at once** or start the group with a [workflow template](/concepts/deployment-workflows#start-from-a-template). That choice is on the main branch and not in a tagged release as of NervesHub 2.6.1.
 
     A new group is off. No device receives firmware from it until you turn it on.
   </Step>
@@ -69,7 +69,7 @@ A deployment group connects firmware to the devices that should run it. It holds
 
     `nh deployment list` shows each group's name, state, device count, version condition and firmware UUID. `nh deployment show` adds the release count, tag conditions, tag operator, [archive](/updates/archives), current release number and notes.
 
-    In the web UI the group page has **Overview**, **Releases**, **Stats**, **Activity** and **Settings** tabs. The badge beside the group's name shows its status: **Paused**, **No devices**, **Rolling out**, **Up to date**, **Awaiting approval** or **Stopped**. The last two only appear when the group has a [workflow](/concepts/deployment-workflows).
+    In the web UI the group page has **Overview**, **Releases**, **Stats**, **Activity** and **Settings** tabs. The badge beside the group's name shows its status: **Paused**, **No devices**, **Rolling out**, **Up to date**, **Monitoring**, **Awaiting approval** or **Stopped**. The last three only appear when the group has a [workflow](/concepts/deployment-workflows).
   </Step>
 </Steps>
 
@@ -83,6 +83,8 @@ The **Overview** tab shows how the current release is going:
 - **Devices this release didn't reach.** The devices that do not have the release and are not getting it or waiting for their step, each with what happened.
 - **Current release.** The release's **Firmware**, **Archive**, **Delta updates** state, and who released it and when.
 - **Device matching.** The group's tags and version condition. If devices outside the group match its conditions, or devices in the group no longer match, this section says how many and offers to move them in or remove them. See [Put a device in a group by hand](#put-a-device-in-a-group-by-hand).
+
+While a [monitor step](/concepts/deployment-workflows#watch-updated-devices) watches, or once it stops, a card about the devices it watches takes the place of **Devices this release didn't reach**.
 
 When the group is paused, or a workflow step is waiting for approval or has stopped, a notice at the top of the tab says so and carries the buttons to act on it.
 

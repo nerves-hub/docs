@@ -71,9 +71,9 @@ nh device show my-device-001
 
 To search and filter the list, see [Finding devices](/management/finding-devices).
 
-### Add many devices from a Trust&Go manifest
+### Add many devices from a file
 
-`nh device import` creates a device, with its certificate, for every entry in a Microchip Trust&Go manifest. This is the only import format. It does not take CSV.
+`nh device import` creates a device, with its certificate, for every entry in a Microchip Trust&Go manifest. It also reads the CSV that a devices list exports, which the web UI can import too. See [Bulk import](/management/finding-devices#bulk-import) for both formats and the versions they need.
 
 ```bash
 # Check the manifest without sending it

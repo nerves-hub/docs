@@ -1,12 +1,14 @@
 ---
 title: "Deployment workflows"
 sidebarTitle: "Deployment workflows"
-description: "Roll a release out in ordered steps, each with its own devices, concurrency, failure tolerance and optional approval gate, defined in a JSON file."
+description: "Roll a release out in ordered steps, each with its own devices, pace and failure tolerance, with approvals and health watches between them."
 ---
+
+import { WorkflowSteps } from "/snippets/workflow-steps.jsx";
 
 Without a workflow, a [deployment group](/setup/deployments) sends each release to every device in the group at once, limited only by the group's concurrency. A **workflow** splits a release into ordered steps, for example a small canary batch, a sign-off, then everyone else. Each step chooses its own devices, its own concurrency, and how many devices may fail before the rollout stops.
 
-You write a workflow as a JSON file and upload it to a deployment group.
+You build a workflow in the web UI, starting from a template if you like, or write it as a JSON file and upload it.
 
 <Warning>
   Workflows are an early release feature. Post feedback on the [NervesHub issue tracker](https://github.com/nerves-hub/nerves_hub_web/issues).
@@ -14,12 +16,124 @@ You write a workflow as a JSON file and upload it to a deployment group.
 
 ## Requirements
 
-- NervesHub 2.5.0 or later.
+- NervesHub 2.5.0 or later. These parts are on the main branch and not in a tagged release as of NervesHub 2.6.1: the [workflow builder](#build-a-workflow) and its templates, [monitor steps](#watch-updated-devices), `match_percent`, and workflows of more than 6 steps.
 - `network_interfaces` conditions rely on the interface a device reports when it connects. `nerves_hub_link` reports it from 2.11.0.
+
+## Build a workflow
+
+<Steps>
+  <Step title="Open the builder">
+    Open the deployment group, select the **Settings** tab, and find the **Workflow** card. Select **Build a workflow**, or **Edit** if the group has one.
+  </Step>
+  <Step title="Add steps">
+    Pick a template, or add steps with **Update devices**, **Watch health** and **Wait for approval**. Drag steps to reorder them. The last step takes every remaining device and stays last.
+  </Step>
+  <Step title="Edit each step">
+    Select a step to change its name, which devices it covers, how many update at once, and when it stops the release.
+  </Step>
+  <Step title="Save">
+    Click **Save workflow**. It applies from the next release. The current release keeps the steps it was created with.
+  </Step>
+</Steps>
+
+The builder shows how many of the group's devices each step would cover today, and about how long a release would take. **JSON** in the **View** switch shows the same workflow as a definition you can edit.
+
+Every member who can see the group can open the builder. Saving needs the `deployment_group:update` permission.
+
+### Start from a template
+
+| Template | What it does |
+| --- | --- |
+| **Canary, then everyone** | Updates 5% of the group, watches them for a day, then updates the rest. |
+| **Sign-off before everyone** | Updates 5% of the group, then waits for someone to approve before the rest. |
+| **Rings** | Updates 1%, then 10% of the rest, then everyone. Watches after each ring and asks for approval before the last. |
+| **Cellular last** | Updates most Wi-Fi and Ethernet devices and watches them for 12 hours. Cellular devices go last, two at a time. |
+| **Site by site** | Updates the devices with one tag, then those with another, watching after each. Offered when the group's devices have at least two tags that split them. |
+
+These are the steps each one starts with.
+
+#### Canary, then everyone
+
+<WorkflowSteps
+  label="Steps of the Canary, then everyone template"
+  steps={[
+    { kind: "update", name: "Canary 5%", detail: "5% of the group. Stops after 1 failure." },
+    { kind: "watch", name: "Watch canaries", detail: "For 24 hours. Stops if 2 devices get worse." },
+    { kind: "rest", name: "Remaining devices", detail: "10 at a time." },
+  ]}
+/>
+
+#### Sign-off before everyone
+
+<WorkflowSteps
+  label="Steps of the Sign-off before everyone template"
+  steps={[
+    { kind: "update", name: "Canary 5%", detail: "5% of the group. Stops after 1 failure." },
+    { kind: "approve", name: "Sign-off", detail: "Waits for someone to approve." },
+    { kind: "rest", name: "Remaining devices", detail: "10 at a time." },
+  ]}
+/>
+
+#### Rings
+
+<WorkflowSteps
+  label="Steps of the Rings template"
+  steps={[
+    { kind: "update", name: "Ring 1", detail: "1% of the group. Stops after 1 failure." },
+    { kind: "watch", name: "Watch ring 1", detail: "For 4 hours. Stops if 1 device gets worse." },
+    { kind: "update", name: "Ring 2", detail: "10% of the rest. Stops after 3 failures." },
+    { kind: "watch", name: "Watch ring 2", detail: "Rings 1 and 2, for 24 hours. Stops if 3 devices get worse." },
+    { kind: "approve", name: "Sign-off", detail: "Waits for someone to approve." },
+    { kind: "rest", name: "Everyone else", detail: "10 at a time." },
+  ]}
+/>
+
+#### Cellular last
+
+<WorkflowSteps
+  label="Steps of the Cellular last template"
+  steps={[
+    { kind: "update", name: "Wi-Fi and Ethernet", detail: "80% of those devices, 20 at a time. Stops after 5 failures." },
+    { kind: "watch", name: "Watch Wi-Fi and Ethernet", detail: "For 12 hours. Stops if 3 devices get worse." },
+    { kind: "rest", name: "Cellular and the rest", detail: "2 at a time." },
+  ]}
+/>
+
+#### Site by site
+
+The builder uses the two tags that most of the group's devices have, leaving out any tag they all share. Here they are `site:denver` and `site:austin`.
+
+<WorkflowSteps
+  label="Steps of the Site by site template"
+  steps={[
+    { kind: "update", name: "site:denver", detail: "80% of devices with this tag, 20 at a time. Stops after 5 failures." },
+    { kind: "watch", name: "Watch site:denver", detail: "For 24 hours. Stops if 3 devices get worse." },
+    { kind: "update", name: "site:austin", detail: "80% of devices with this tag, 20 at a time. Stops after 5 failures." },
+    { kind: "watch", name: "Watch site:austin", detail: "Both sites, for 24 hours. Stops if 3 devices get worse." },
+    { kind: "rest", name: "The rest", detail: "10 at a time." },
+  ]}
+/>
+
+A template fills in the steps with fixed values. Change any of them before you save.
+
+You can also pick a template when you create a deployment group, under **How each release rolls out**. Its steps apply from the group's second release, because the first release goes to each device as it joins.
 
 ## An example workflow
 
 This workflow has four steps: canaries on Wi-Fi and Ethernet, then cellular canaries, then devices tagged for one city, then an approval. NervesHub appends a fifth step, a catch-all named **Remaining devices**, so the devices no earlier step covers are updated after the approval. See [Step types](#step-types).
+
+<WorkflowSteps
+  label="Steps of the example workflow"
+  steps={[
+    { kind: "update", name: "Canary", detail: "Up to 20 canaries on Wi-Fi or Ethernet. Stops after 1 failure." },
+    { kind: "update", name: "Canary - LTE", detail: "Up to 10 canaries on cellular. Stops after 2 failures." },
+    { kind: "update", name: "Phoenix", detail: "Up to 100 devices tagged city:phoenix. Stops when 5% fail." },
+    { kind: "approve", name: "Product sign-off", detail: "Waits for someone to approve." },
+    { kind: "rest", name: "Remaining devices", detail: "Added by NervesHub. 10 at a time." },
+  ]}
+/>
+
+This is the file that defines it:
 
 ```json
 {
@@ -70,7 +184,7 @@ This workflow has four steps: canaries on Wi-Fi and Ethernet, then cellular cana
 | Field     | Description                                                   |
 | --------- | ------------------------------------------------------------- |
 | `version` | Schema version, a positive integer. Required. Use `1`.        |
-| `steps`   | Ordered list of 1 to 6 steps. Required.                       |
+| `steps`   | Ordered list of 1 to 10 steps. Required.                      |
 
 No other top-level fields are allowed.
 
@@ -79,11 +193,12 @@ Steps run in the order they are listed. Each step takes these fields and no othe
 | Field                 | Description                                                                            |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `name`                | Required on every step, including approval and catch-all steps. Up to 50 characters.   |
-| `type`                | `update_devices` (the default), `approval_required` or `catch_all`.                    |
+| `type`                | `update_devices` (the default), `approval_required`, `monitor` or `catch_all`.         |
 | `description`         | Optional. Up to 100 characters.                                                        |
 | `matching_conditions` | Which devices the step covers.                                                         |
 | `concurrent_updates`  | How many of the step's devices update at once. A positive integer. Defaults to 10.     |
-| `failure_tolerance`   | How many of the step's devices may fail before the step fails.                         |
+| `failure_tolerance`   | How many failed devices stop the step. For a `monitor` step, how many that got worse.  |
+| `duration_minutes`, `watch`, `level`, `compare_to_before` | For `monitor` steps only. See [Watch updated devices](#watch-updated-devices). |
 
 The smallest valid workflow is one named step:
 
@@ -97,6 +212,7 @@ The smallest valid workflow is one named step:
 | ------------------- | ---------------------------------------------------------------------------------------------- |
 | `update_devices`    | Claims the devices it matches, updates them, and completes when all of them run the release's firmware. |
 | `approval_required` | Covers no devices. Holds the rollout until someone approves it.                                |
+| `monitor`           | Updates no devices. Watches the ones earlier steps updated, and stops the rollout if too many get worse. |
 | `catch_all`         | Covers every device in the group that no other step of the release has claimed.                |
 
 Every release ends in a `catch_all` step. If the last step in your file is not a `catch_all`, NervesHub adds one named **Remaining devices**. The catch-all never completes. It stays in progress for the life of the release and updates devices that join the group later.
@@ -111,12 +227,15 @@ If you write your own `catch_all` step, put it last. Because it never completes,
 | -------------------- | -------------------------------------------------------------------------------------------- |
 | `tags`               | A device must have every [tag](/setup/devices) listed.                                                         |
 | `network_interfaces` | The interface the device most recently connected over: `wifi`, `ethernet`, `cellular` or `unknown`. |
-| `match_limit`        | The most devices the step covers. A positive integer.                                        |
+| `match_limit`        | The most devices the step covers. A positive integer, or `null` for no limit.                |
+| `match_percent`      | The most devices the step covers, as a share of the devices it matches. An integer from 1 to 100. |
+
+Give `match_limit` or `match_percent`, not both. NervesHub works the share out once, as the step starts, from the matching devices that earlier steps have not taken. It rounds up, so a step that matches any devices covers at least one.
 
 Leaving out `tags` or `network_interfaces` means that condition does not narrow the step.
 
 <Warning>
-  If you give `matching_conditions` without `match_limit`, the step covers at most 10 devices. A step with no `matching_conditions` at all has no limit.
+  If you give `matching_conditions` with neither `match_limit` nor `match_percent`, the step covers at most 10 devices. A step with no `matching_conditions` at all has no limit.
 </Warning>
 
 A step waits for every device it claimed, including devices that are offline. A claimed device that never comes back holds the workflow at that step. See [When a step is held by a device that does not come back](#when-a-step-is-held-by-a-device-that-does-not-come-back).
@@ -144,6 +263,37 @@ A device counts as failed once it is in the [penalty box](/deployments/rollout-c
 
 If you leave `failure_tolerance` out, an `update_devices` step fails on the first device that fails. `approval_required` and `catch_all` steps never fail.
 
+## Watch updated devices
+
+A `monitor` step holds the rollout while it watches the devices earlier steps updated. If enough of them get worse, the step stops the rollout. Otherwise it completes when its time is up, and the next step starts.
+
+```json
+{
+  "type": "monitor",
+  "name": "Watch canaries",
+  "duration_minutes": 1440,
+  "failure_tolerance": { "devices": 2 }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `duration_minutes` | How long the step watches. Required. |
+| `watch` | `all_updated` (the default) watches the devices of every earlier update step. `previous_step` watches only the last one's. |
+| `level` | The [health status](/management/health-monitoring#health-status) that counts as worse: `unhealthy` (the default), or `warning`, which counts both. |
+| `compare_to_before` | `true` (the default) counts a device only if its status is worse than before its update. `false` counts its status as it is now. |
+| `failure_tolerance` | How many devices getting worse stops the rollout. Defaults to one. |
+
+A monitor step needs an `update_devices` step before it. In the builder it is called **Watch health**.
+
+A device gets worse when any of these happens after its update:
+
+- Its health status reaches `level`.
+- It goes back to other firmware.
+- It disconnects and is not back within an hour. A [sleeping device](/management/sleeping-devices) has until an hour after it said it would wake.
+
+What decides a device's health status is up to the product. If nothing counts toward the step's level, the step only catches devices that revert or go quiet, and the **Workflow** card says so. See [Choose what counts toward health](/management/health-monitoring#choose-what-counts-toward-health).
+
 ## Upload a workflow
 
 <Steps>
@@ -151,7 +301,7 @@ If you leave `failure_tolerance` out, an `update_devices` step fails on the firs
     Open the deployment group and select the **Settings** tab.
   </Step>
   <Step title="Upload the file">
-    On the **Workflow** card, select **Upload** and pick your `.json` file. The upload starts as soon as you pick the file.
+    On the **Workflow** card, select **Upload JSON** and pick your `.json` file. On NervesHub 2.6.1 and earlier the button reads **Upload**. The upload starts as soon as you pick the file.
   </Step>
   <Step title="Check the steps">
     The **Workflow** card lists the steps a release will walk through, including the trailing **Remaining devices** step.
@@ -164,13 +314,13 @@ The file is validated on upload. If it is not valid, nothing is stored and the e
 
 On a group that already has a workflow, the card has three actions:
 
-- **Replace** uploads a new file.
+- **Edit** opens the [builder](#build-a-workflow). To replace the workflow with a file's contents, paste them into the **JSON** view. On NervesHub 2.6.1 and earlier, use **Replace** to upload a new file instead.
 - **JSON** downloads the stored definition.
 - **Remove workflow** deletes it. Releases made from then on go to every device in the group at once. A release already walking through its steps carries on with them.
 
 ## Follow a rollout
 
-Each new release starts again at step 1. The group's status badge shows **Awaiting approval** or **Stopped** when the release needs someone to act. The **Deployment groups** page lists those groups under **Needs you**.
+Each new release starts again at step 1. The group's status badge shows **Monitoring** while a monitor step watches, and **Awaiting approval** or **Stopped** when the release needs someone to act. The **Deployment groups** page lists those groups under **Needs you**.
 
 ### Approve a step
 
@@ -185,6 +335,16 @@ When a step fails, the **Overview** tab shows that the step stopped on failures.
 
 Both buttons appear only while a step has failed. The trailing catch-all step cannot be skipped.
 
+### Follow a monitor step
+
+While a monitor step watches, the **Overview** tab shows how long is left and which devices got better or worse. **End watch early** moves the release on to the next step before the time is up.
+
+If the step stops, the tab lists the devices that got worse and why. You can:
+
+- Dismiss the [detection](/management/health-monitoring#dismiss-a-detection) behind a device's status, if it is not a problem. The device then no longer counts.
+- Select **Watch again** to start a new watch of the same devices for the full time. It is refused while enough of them are still worse to stop the step.
+- Select **Skip step** to go on with the next step.
+
 ### Where you can act on a step
 
 | Action | Web UI | Slack | API and `nh` |
@@ -192,9 +352,11 @@ Both buttons appear only while a step has failed. The trailing catch-all step ca
 | Approve a step that is waiting for approval | **Approve and continue** on the group's **Overview** tab and on the **Deployment groups** page | **Approve** on a **Workflow waiting for approval** message | Not available |
 | Retry a failed step | **Retry step** in the same two places | **Retry** on a **Workflow step failed** message | Not available |
 | Skip a failed step | **Skip step** in the same two places | **Skip** on a **Workflow step failed** message | Not available |
-| Skip a step that is running or has not started | Not offered | Not offered | Not available |
+| Watch again after a monitor step stopped | **Watch again** in the same two places | **Watch again** on a **Workflow step failed** message | Not available |
+| End a monitor step early | **End watch early** on the group's **Overview** tab | Not offered | Not available |
+| Skip any other step that is running or has not started | Not offered | Not offered | Not available |
 
-All three actions need the `deployment_group:release:manage` permission. See [Roles](/access/roles). Slack needs the [Slack app](/outbound/slack) connected. Workflow step events are also sent to [webhooks](/outbound/webhooks).
+All of these actions need the `deployment_group:release:manage` permission. See [Roles](/access/roles). Slack needs the [Slack app](/outbound/slack) connected. Workflow step events are also sent to [webhooks](/outbound/webhooks).
 
 ### When a step is held by a device that does not come back
 

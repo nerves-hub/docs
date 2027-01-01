@@ -198,7 +198,7 @@ A webhook subscribes to any of these types. `webhook.test` is only sent on reque
 | `deployment_group.workflow_step.started` | A [deployment group](/setup/deployments)'s workflow began a step, or began it again after a retry. | A deployment group with a [workflow](/concepts/deployment-workflows). |
 | `deployment_group.workflow_step.awaiting_approval` | A workflow reached a step that waits for approval. | A workflow with an approval step. |
 | `deployment_group.workflow_step.completed` | A workflow step finished, or an approval step was approved. | A deployment group with a workflow. |
-| `deployment_group.workflow_step.failed` | More of a step's devices failed to update than the step tolerates. | A deployment group with a workflow. |
+| `deployment_group.workflow_step.failed` | Too many of a step's devices failed to update, or got worse while a monitor step watched them. The workflow stopped. | A deployment group with a workflow. |
 | `deployment_group.workflow_step.skipped` | Somebody skipped a workflow step. | A deployment group with a workflow. |
 
 An extension must be on for the product and for the device. A product created through the API or `nh` starts with every extension off, so check **Product settings** before expecting an extension's events. See [Extensions overview](/extensions/overview). For the instance side, see [Feature prerequisites](/hosting/feature-prerequisites).
@@ -264,7 +264,7 @@ Every device event's `data.device` identifies the device and the firmware it is 
 `expected_wake_at` is when a device that went to sleep said it would be back. It is `null` otherwise, including for a sleeping device that gave no time.
 
 <Note>
-  Devices that sleep are on the main branch but in no tagged release as of `nerves_hub_link` 2.14.0 and NervesHub 2.5.4. See [Sleeping devices](/management/sleeping-devices).
+  Telling NervesHub about sleep needs `nerves_hub_link` 2.15.0 or later and NervesHub 2.6.0 or later. See [Sleeping devices](/management/sleeping-devices).
 </Note>
 
 ### `device.health_reported`
@@ -427,10 +427,10 @@ These events are about a deployment group, not one device. They carry `org`, `pr
 ```
 
 - `workflow.steps` is how many steps the release's workflow has.
-- `step.type` is `update_devices`, `approval_required` or `catch_all`. `catch_all` is the last step.
+- `step.type` is `update_devices`, `approval_required`, `monitor` or `catch_all`. `catch_all` is the last step. `monitor` steps are on the main branch and not in a tagged release as of NervesHub 2.6.1.
 - `step.status` is the step's status after it moved: `in_progress`, `completed`, `error` or `skipped`.
 - `user` is who retried, approved or skipped the step, as `{"name": ...}`. It is `null` when the workflow moved on its own.
-- `failed_devices` is set only on `failed`.
+- `failed_devices` is set only on `failed`. It is how many devices could not take the update, or for a monitor step, how many got worse.
 
 An approval step sends `awaiting_approval` in place of `started`.
 

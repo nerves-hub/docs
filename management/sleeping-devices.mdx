@@ -8,14 +8,10 @@ A battery device wakes, connects, does its work, and sleeps again. If it does no
 
 A device that tells NervesHub it is going to sleep shows as asleep instead, with when it is due back. Its sleep does not count as a disconnect.
 
-<Note>
-  This feature is on the main branch of `nerves_hub_link` and NervesHub but is in no tagged release as of `nerves_hub_link` 2.14.0 and NervesHub 2.5.4. You need a build from main of both to use it.
-</Note>
-
 ## Requirements
 
-* `nerves_hub_link` from main, for `NervesHubLink.going_to_sleep/2`.
-* NervesHub from main. An older NervesHub logs the message as unknown and carries on. The connection still closes and the device shows as offline, so firmware does not need to check which server it is talking to.
+* `nerves_hub_link` 2.15.0 or later, for `NervesHubLink.going_to_sleep/2`.
+* NervesHub 2.6.0 or later. An older NervesHub logs the message as unknown and carries on. The connection still closes and the device shows as offline, so firmware does not need to check which server it is talking to.
 
 Nothing has to be turned on in NervesHub, and nothing extra is needed on the instance. The connection history that records each sleep needs ClickHouse. See [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
 

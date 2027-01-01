@@ -81,7 +81,8 @@ nh device show <identifier>
 nh device create <identifier>
 nh device update <identifier>
 nh device delete <identifier>
-nh device import <manifest.json>
+nh device export
+nh device import <file>
 ```
 
 ### `nh device list`
@@ -119,14 +120,25 @@ The API cannot set a device's [deployment group](/setup/deployments). NervesHub 
 
 ### `nh device import`
 
-Create devices, with their certificates, from a Microchip Trust&Go manifest. Pass `-` to read the manifest from standard input.
+Create devices, with their certificates, from a Microchip Trust&Go manifest or a devices CSV. Pass `-` to read the file from standard input. See [Bulk import](/management/finding-devices#bulk-import) for the versions the CSV needs.
 
 | Flag | Description |
 | --- | --- |
 | `--tag <tag>` | Tag for every imported device. Repeatable, or comma-separated. |
-| `--dry-run` | Check the manifest locally and send nothing. |
+| `--format <format>` | `csv` or `microchip_trust_and_go`. Left out, `nh` works it out from the file. |
+| `--dry-run` | Check the file locally and send nothing. |
 
 `nh` checks every entry first and sends nothing if any has a problem. NervesHub creates the devices in the background and reports the result on the product's notifications page.
+
+### `nh device export`
+
+Write a product's devices as a CSV that `nh device import` reads back. Needs a NervesHub release newer than 2.6.1 and an `nh` release newer than 0.1.2.
+
+| Flag | Description |
+| --- | --- |
+| `--file <path>` | Write to a file instead of standard output. |
+| `--include-certificates` | Add a column with each device's certificates. |
+| `--filter`, `--query`, `--sort` | Pick and order the devices, as for [`nh device list`](#nh-device-list). |
 
 ### Device actions
 

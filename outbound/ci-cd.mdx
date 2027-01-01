@@ -22,12 +22,12 @@ Give the pipeline one credential, stored as a CI secret. `nh` reads it from `NER
 | Reaches | One product | Everything the user can reach, in every organization they belong to |
 | Permissions | The role you give the key | The user's role |
 | Tied to a person | No. It keeps working when its creator leaves. | Yes. It stops working when the user's account is deleted. |
-| Availability | NervesHub main branch only | All versions |
+| Availability | NervesHub 2.6.0 or later | All versions |
 
 Use a product API key where you can. A leaked key exposes one product with the permissions you chose.
 
 <Note>
-  Product API keys are on the NervesHub main branch but in no tagged release as of NervesHub 2.5.4. On 2.5.4 and earlier, use a user access token.
+  Product API keys need NervesHub 2.6.0 or later. On earlier versions, use a user access token.
 </Note>
 
 <Tabs>

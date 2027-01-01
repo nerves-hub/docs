@@ -15,3 +15,136 @@
 .chat-assistant-floating-input {
   display: none !important;
 }
+
+/* Workflow diagrams, drawn by snippets/workflow-steps.jsx */
+.workflow {
+  --workflow-border: #e4e4e7;
+  --workflow-surface: #ffffff;
+  --workflow-strong: #18181b;
+  --workflow-muted: #52525c;
+  --workflow-arrow: #9f9fa9;
+  container-type: inline-size;
+  margin: 1.25rem 0 2rem;
+}
+
+.dark .workflow {
+  --workflow-border: #3f3f46;
+  --workflow-surface: #18181b;
+  --workflow-strong: #f4f4f5;
+  --workflow-muted: #a1a1aa;
+  --workflow-arrow: #71717b;
+}
+
+.workflow .workflow-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workflow .workflow-step {
+  --workflow-accent: #4f46e5;
+  position: relative;
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--workflow-border);
+  border-radius: 0.5rem;
+  background: var(--workflow-surface);
+}
+
+.workflow .workflow-watch { --workflow-accent: #b45309; }
+.workflow .workflow-approve { --workflow-accent: #047857; }
+.workflow .workflow-rest { --workflow-accent: #52525c; }
+.dark .workflow .workflow-step { --workflow-accent: #a5b4fc; }
+.dark .workflow .workflow-watch { --workflow-accent: #fbbf24; }
+.dark .workflow .workflow-approve { --workflow-accent: #34d399; }
+.dark .workflow .workflow-rest { --workflow-accent: #a1a1aa; }
+
+.workflow .workflow-kind {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--workflow-accent);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+}
+
+.workflow .workflow-kind svg { background-color: var(--workflow-accent); }
+
+.workflow .workflow-number {
+  margin-left: auto;
+  color: var(--workflow-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow .workflow-name {
+  margin-top: 0.5rem;
+  color: var(--workflow-strong);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+.workflow .workflow-detail {
+  margin-top: 0.125rem;
+  color: var(--workflow-muted);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.workflow .workflow-step:not(:last-child)::after {
+  content: "↓" / "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1.75rem;
+  margin-left: -0.875rem;
+  color: var(--workflow-arrow);
+  line-height: 1.75rem;
+  text-align: center;
+}
+
+@container (min-width: 30rem) {
+  .workflow .workflow-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2rem 1.75rem;
+  }
+
+  .workflow .workflow-step:not(:last-child)::after {
+    content: "→" / "";
+    top: 50%;
+    left: 100%;
+    margin: -0.875rem 0 0;
+  }
+
+  /* From the last step in a row, down and back to above the next row's first. */
+  .workflow .workflow-step:nth-child(3n):not(:last-child)::after {
+    content: "";
+    top: calc(100% + 1px);
+    left: auto;
+    right: 50%;
+    box-sizing: border-box;
+    width: calc(200% + 3.5rem + 4px);
+    height: 1rem;
+    margin: 0;
+    border: solid var(--workflow-arrow);
+    border-width: 0 1px 1px 0;
+  }
+
+  /* Then down into that first step. */
+  .workflow .workflow-step:nth-child(3n + 4)::before {
+    content: "";
+    position: absolute;
+    bottom: calc(100% + 1px);
+    left: calc(50% - 4.5px);
+    width: 9px;
+    height: 1rem;
+    background: var(--workflow-arrow);
+    --workflow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 16' fill='none' stroke='black'%3E%3Cpath d='M4.5 0V14M1 10.5 4.5 14 8 10.5'/%3E%3C/svg%3E");
+    -webkit-mask: var(--workflow-down) center / 100% 100% no-repeat;
+    mask: var(--workflow-down) center / 100% 100% no-repeat;
+  }
+}
