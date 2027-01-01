@@ -236,6 +236,10 @@ require_controller = false
 
 Your application talks to the agent over a Unix socket with newline-delimited JSON. One connection can be the controller, which answers update and reboot questions. Other connections are observers. See [`docs/ipc.md`](https://github.com/nerves-hub/nerves-hub-link-agent/blob/main/docs/ipc.md).
 
+<Warning>
+  Version 0.1.4 and earlier send a rescheduled update's delay in milliseconds. NervesHub 2.6.0 and later read it as minutes, so a 10 minute delay holds the device back for more than a year. Use a build from 25 November 2026 or later, and answer update questions with `delay_minutes` instead of `delay_ms`.
+</Warning>
+
 `agent-ctl` is a small client for the same socket:
 
 ```bash

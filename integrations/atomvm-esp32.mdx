@@ -229,8 +229,14 @@ With `updates => manual`, the offer arrives as `{message, <<"update">>, Payload}
 ```erlang
 nerves_hub_link:apply_update(Pid, Payload),
 nerves_hub_link:ignore_update(Pid, <<"on battery">>),
-nerves_hub_link:reschedule_update(Pid, 3600000, <<"in use">>).
+nerves_hub_link:reschedule_update(Pid, 60, <<"in use">>).
 ```
+
+The delay in `reschedule_update/3` is in minutes, so this example asks for the update again in an hour.
+
+<Warning>
+  Version 0.2.0 names this argument `DelayMs` and sends the number on unchanged. NervesHub 2.6.0 and later read it as minutes, so `3600000` would hold the device back for more than six years. Pass milliseconds only to NervesHub 2.5.4 and earlier. On `main`, the argument is documented in minutes.
+</Warning>
 
 The agent also supports [device-managed updates](/updates/device-managed-updates):
 

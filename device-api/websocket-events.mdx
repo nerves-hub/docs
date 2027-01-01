@@ -220,7 +220,7 @@ None of these events gets a reply unless stated.
 Report a stage or an outcome of the update the server sent.
 
 ```json
-{ "status": "rescheduled", "delay_for": 60000, "reason": "busy" }
+{ "status": "rescheduled", "delay_for": 15, "reason": "busy" }
 ```
 
 | `status` | Other fields | Meaning |
@@ -229,10 +229,14 @@ Report a stage or an outcome of the update the server sent.
 | `started` | `downloader_network_interface` (optional) | The device started the update. |
 | `completed` | | The update was applied. |
 | `ignored` | `reason` | The device decided not to take the update. Ends the update and puts the device in the [penalty box](/deployments/rollout-controls). |
-| `rescheduled` | `delay_for` (milliseconds), `reason` (optional) | The device deferred the update. Ends the update, and the device is not offered another until `delay_for` has passed. |
+| `rescheduled` | `delay_for` (whole minutes), `reason` (optional) | The device deferred the update. Ends the update, and the device is not offered another until `delay_for` has passed. A delay under 5 minutes is raised to 5. |
 | `failed` | `reason` | The update failed. Ends the update and puts the device in the penalty box. |
 
 A `status` that contains the text `fwup error` is recorded as `failed`.
+
+<Warning>
+  NervesHub 2.5.4 and earlier read `delay_for` as milliseconds. NervesHub 2.6.0 and later read it as minutes, so a client that still sends `60000` for a one minute delay holds its device back for about 41 days.
+</Warning>
 
 See [Applying updates](/updates/applying-updates) for how `nerves_hub_link` decides between these.
 

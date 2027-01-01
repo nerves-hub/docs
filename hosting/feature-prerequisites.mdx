@@ -266,6 +266,25 @@ These settings set a feature's pace or its limits for everyone on the instance. 
 - **2.5.1** runs the container image as uid 65532 instead of root, and no longer sets a default `SECRET_KEY_BASE`. Either can stop a node from booting. A node on the default `DEVICE_PORT` of 443 needs a container runtime that allows unprivileged low ports, or a port of 1024 or above mapped from 443.
 - **2.5.3** adds `SIGN_UP_METHODS`. With `GOOGLE_CLIENT_ID` set and neither `SIGN_UP_METHODS` nor `OPEN_FOR_REGISTRATIONS` set, Google sign-in only creates accounts for people with a pending invite.
 - **2.5.4** adds two-factor authentication, which needs `SECRETS_ENCRYPTION_KEY`. Do not roll back to 2.5.3 once anyone holds a [custom role](/access/roles).
+- **2.6.0** changes more than the releases before it. See [Upgrading to 2.6.0](#upgrading-to-2-6-0).
+- **2.6.1** fixes a security problem in [shared secret authentication](/auth/shared-secret). Upgrade if you set `DEVICE_SHARED_SECRETS_ENABLED=true`. Tokens signed by `nerves_hub_link` and the other NervesHub clients still work. A client of your own is refused if it signs with Plug.Crypto 1.1, whose tokens have a different layout.
+
+### Upgrading to 2.6.0
+
+Before you upgrade:
+
+- Update device clients that reschedule updates. The delay a device sends is now read as minutes, not milliseconds. Builds of the [Linux agent](/integrations/linux-agent), the [AtomVM agent](/integrations/atomvm-esp32) and `nerves-hub-link-esp32` from before 25 November 2026 send milliseconds. `nerves_hub_link` already sends minutes.
+- If you use ClickHouse, check that it is reachable. A migration copies update history from ClickHouse to PostgreSQL, going back `UPDATE_ATTEMPTS_DAYS_TO_KEEP` days (default `365`), and fails if it cannot connect. It runs on the first node to boot, before that node serves anything, and the other nodes wait. To see how many rows it will read, run `SELECT count() FROM device_update_history` in ClickHouse.
+
+During the upgrade, replace every node quickly. A node still on 2.5.4 cannot record some update reports, and some outcomes will be missing from the new history.
+
+Afterwards:
+
+- Every device's [penalty box](/deployments/rollout-controls) failure count starts again from zero.
+- Managing releases has a permission of its own, `deployment_group:release:manage`. The migration gives it to every custom role that had `deployment_group:update`. A role that can create deployment groups but not update them needs it added before it can create one again.
+- A custom role needs each bulk action's own permission on the device list, such as `device:push-update`. `device:update` used to be enough. See [Roles](/access/roles).
+- API clients that list devices or support scripts get at most 100 records a page, and a `422` for filters the list does not have. See [Pagination](/api/overview#pagination).
+- Deleting a device permanently now deletes its update history too.
 
 ## Related pages
 
