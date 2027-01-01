@@ -82,7 +82,7 @@ An overdue device reads "Overdue" with how late it is, and its sleep mark turns 
 
 ## What NervesHub does with a sleep
 
-* **Insights and health.** A connection that ended in sleep does not count toward the **Flapping** list on [Insights](/management/insights) or toward the disconnects health metric. See [Health monitoring](/management/health-monitoring).
+* **Insights and health.** A connection that ended in sleep does not count toward the **Flapping** list on [Insights](/management/insights) or as a drop toward a [flapping connection](/management/health-monitoring#flapping-connections). While a device sleeps, NervesHub keeps its last health status.
 * **API.** A device's `sleep` field holds `state`, `mode`, and `expected_wake_at` from when the device says it is going to sleep until it connects again. It is null otherwise. `state` is `going_to_sleep`, `asleep`, or `overdue`.
 * **Webhooks.** The `device.disconnected` event carries a `reason_code` of `light_sleep` or `deep_sleep`, and `expected_wake_at`. See [Webhooks](/outbound/webhooks).
 

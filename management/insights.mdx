@@ -9,20 +9,19 @@ NervesHub shows the current state of every device, and the history of how that c
 ## Requirements
 
 * NervesHub 2.5.0 or later.
-* ClickHouse on the NervesHub instance for everything historical. Without it, the parts marked below are hidden or empty. See [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
+* NervesHub 2.6.0 or later for the **Firmware History** timeline, and for update history without ClickHouse.
+* ClickHouse on the NervesHub instance for the parts marked below. Without it they are hidden or empty. See [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
 * The **Insights** page is closed to members whose custom role is limited to devices with certain tags. See [Roles](/access/roles).
 
 | Where | What | Needs ClickHouse |
 | --- | --- | --- |
 | **Insights** | What the fleet is made of, **Failing updates**, **Notifications** | No |
-| **Insights** | Trend charts, **Flapping** | Yes |
-| Device **Health** tab | Connection lane | Yes |
-| Device **Firmware History** tab | **Installed firmware** | No |
-| Device **Firmware History** tab | **Update attempts** | Yes |
+| **Insights** | Trend charts, **Device health signals**, **Flapping** | Yes |
+| Device **Health** tab | Health and connection timeline | Yes |
+| Device **Firmware History** tab | Update attempts and installed firmware | No |
 | Device **Data History** tab | Messages sent and received | Yes |
-| Deployment group **Stats** tab | Update outcomes and durations | Yes |
-| Deployment group **Stats** tab | Download totals | No |
-| Firmware page | Count of failed installs over the last 7 days | Yes |
+| Deployment group **Stats** tab | Update outcomes, durations and download totals | No |
+| Firmware page | Count of failed installs over the last 7 days | No |
 
 Nothing has to be turned on per product or in firmware. Health figures on **Insights** depend on devices reporting health. See [Health monitoring](/management/health-monitoring).
 
@@ -52,6 +51,16 @@ The **Stands out** card beside it names a version whose devices are notably less
 * At least 3 of them are not healthy.
 * Its share of not-healthy devices is at least twice the fleet's.
 
+### Device health signals
+
+This card lists up to three devices whose metrics look unusual, with a link to the rest. Devices with both an [anomaly](/management/health-monitoring#anomalies) and an [outlier](/management/health-monitoring#outliers) come first, then the anomaly open longest, then the other outliers.
+
+The card shows when anomalies or outliers are on for the product. It does not list every device that needs attention. For that, open [Health signals](/management/health-monitoring#the-health-signals-page).
+
+<Note>
+  This card is on the main branch and is not in a tagged release as of NervesHub 2.6.1.
+</Note>
+
 ### Trends
 
 The trends row shows how the fleet moved over a period. Pick **24 h**, **14 d**, **4 w**, or **90 d**. Days are in your time zone.
@@ -75,28 +84,32 @@ Shares are of today's fleet. A device added during the period is counted from th
 | **Flapping** | Devices that connected more than 10 times in the last hour, or whose health moved into warning or unhealthy more than 5 times in the last hour |
 | **Notifications** | The latest [product notifications](/management/notifications) |
 
+The **Flapping** list is a quick look at the last hour. It is separate from [flapping connection detections](/management/health-monitoring#flapping-connections), which have their own settings and count toward a device's health.
+
 Connections that ended as planned do not count toward flapping: a device going to sleep, a reboot, a reconnect someone asked for, a revoked key, or a server restart.
 
 ## Connection history
 
 NervesHub records each connection a device makes: when it was established, when it closed, and why.
 
-Open a device and select the **Health** tab. The connection lane at the top of the **History** card covers the same time frame as the metric charts. It shows:
+Open a device and select the **Health** tab. The **Connection** row at the top of the **History** card covers the same time frame as the metric charts. It shows:
 
 * When the device was online.
 * When it was offline for a minute or more, and the reason the connection before it ended.
 * The network interface and address the device came back on.
 * Reconnects, where the device opened a new connection less than a minute after the last one.
 
-The metric charts mark the same offline periods. Change the time frame, or drag across a chart to zoom.
+The metric charts mark the same offline periods. The device's [health status and detections](/management/health-monitoring#metric-charts) are on the same timeline. Change the time frame, or drag across a chart to zoom.
 
 ## Firmware update history
 
-Open a device and select the **Firmware History** tab. It has two views.
+Open a device and select the **Firmware History** tab. It is one timeline, newest first, of every update sent to the device and the firmware it ran.
 
-**Installed firmware** lists each firmware the device reported, newest first, with its validation status.
+* An update shows when it was sent, how it ended, and the firmware it installed.
+* Firmware that no update installed, such as what the device first connected with, has its own entry.
+* Three or more unsuccessful attempts in a row at the same firmware are summed up as one entry. Open it to see each attempt, or select a reason to list only those.
 
-**Update attempts** lists how each update sent to the device ended, with when, the outcome, detail, and what sent it: a [deployment group](/setup/deployments) or a manual request. An attempt ends one of six ways:
+An attempt ends one of six ways:
 
 | Outcome | Meaning | Counts as a failure |
 | --- | --- | --- |
@@ -107,11 +120,13 @@ Open a device and select the **Firmware History** tab. It has two views.
 | Expired | The update stopped making progress and timed out | Yes |
 | Abandoned | The device came back still running its old firmware, without saying why | Yes |
 
-A failure adds to the device's count of consecutive failed updates. That count is kept outside ClickHouse, so the **Failing updates** list on **Insights** works on every instance.
+A failure adds to the device's count of consecutive failed updates, which the **Failing updates** list on **Insights** uses. A device that keeps failing also raises a [failing updates detection](/management/health-monitoring#failing-updates).
 
-An attempt that has just ended can take a moment to appear in **Update attempts**.
+An expired or abandoned attempt can take a while to get its outcome. NervesHub first gives the device time to report late, 15 minutes by default.
 
-The same update history feeds two other places that need ClickHouse. A deployment group's **Stats** tab counts how each release's attempts ended and how long they took. See [Deployment groups](/setup/deployments#stats-tab). A firmware's page counts its failed installs over the last 7 days.
+Update attempts are kept for a year by default. On your own instance, change that with `UPDATE_ATTEMPTS_DAYS_TO_KEEP`.
+
+The same history feeds two other places. A deployment group's **Stats** tab counts how each release's attempts ended and how long they took. See [Deployment groups](/setup/deployments#stats-tab). A firmware's page counts its failed installs over the last 7 days.
 
 ## Data History
 

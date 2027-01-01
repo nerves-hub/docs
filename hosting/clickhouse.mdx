@@ -4,7 +4,7 @@ sidebarTitle: "ClickHouse"
 description: "What connecting ClickHouse adds to a NervesHub instance, which features and pages are missing without it, and how its variables, migrations and retention work."
 ---
 
-NervesHub keeps its core data in PostgreSQL. It keeps high-volume device data in ClickHouse: metric history, logs, error reports, connection history, update history and the device message log. ClickHouse is optional, but each of those features needs it. NervesHub 2.5.0 moved metric history and connection history there from PostgreSQL.
+NervesHub keeps its core data in PostgreSQL. It keeps high-volume device data in ClickHouse: metric history, logs, error reports, connection history, health history and the device message log. ClickHouse is optional, but each of those features needs it. NervesHub 2.5.0 moved metric history and connection history there from PostgreSQL.
 
 You turn it on by setting `CLICKHOUSE_URL`. NervesHub calls this "analytics" in its code and in its messages to users.
 
@@ -29,13 +29,17 @@ The Health, Geo, Alarms, Local Shell and Network Identity extensions do not depe
 | Device page, **Logs** tab | Shows "Analytics aren't enabled for your platform." |
 | Device page, **Errors** tab | Shows the same notice. |
 | Device page, **Data History** tab | Shows the same notice. Device messages are not recorded. |
-| Device page, **Health** tab | Shows current metric values. Each chart reads "Metric history needs analytics, which isn't enabled for your platform." The connection lane and the offline shading on charts are not drawn. |
-| Device page, **Firmware History** tab, **Update attempts** view | Empty: "No update attempts recorded for the device." |
-| Product **Insights** ([Insights and history](/management/insights)) | Fleet composition and the list of devices failing to update still work. The trends row and the **Flapping** list are left out. |
-| [Deployment group](/setup/deployments), **Stats** tab | Update outcomes and durations read "This server doesn't keep update outcomes." |
-| Firmware page | The count of failed installs over the last 7 days is not loaded. |
-| Product settings, **Device health** | You can edit and save health profiles. The preview of what a change does to the fleet, and the fleet's observed readings, are not available. |
+| Device page, **Health** tab | Shows current metric values. Each chart reads "Metric history needs analytics, which isn't enabled for your platform." The health and connection timeline and the offline shading on charts are not drawn. |
+| Product **Health signals** ([Health monitoring](/management/health-monitoring#what-works-without-clickhouse)) | Thresholds, failing updates and alarms still work. Flapping connections, anomalies and outliers are not detected, and there is no **History** tab. |
+| Product **Insights** ([Insights and history](/management/insights)) | Fleet composition and the list of devices failing to update still work. The trends row, the **Device health signals** card and the **Flapping** list are left out. |
+| Health profiles (**Health signals**, **Settings** tab, **Thresholds**) | You can edit and save health profiles. The preview of what a change does to the fleet, and the fleet's observed readings, are not available. |
 | Alarm history and health status history | Not recorded. Current alarms and current health status still work. |
+
+<Note>
+  The **Health signals** page and the **Device health signals** card are on the main branch and are not in a tagged release as of NervesHub 2.6.1. On 2.6.1 and earlier, health profiles are on the **Device health** tab of **Product settings**.
+</Note>
+
+Update history does not need ClickHouse since NervesHub 2.6.0. Before that, a device's update attempts, a deployment group's update outcomes and a firmware's failed installs did.
 
 ### Health status
 
@@ -43,7 +47,7 @@ With ClickHouse, NervesHub judges each device against its product's [health prof
 
 Without ClickHouse, health profiles are not evaluated. NervesHub instead checks the values in each health report against fixed thresholds:
 
-| Metric | Warning at | Unhealthy at |
+| Metric | Warning level | Alert level |
 | --- | --- | --- |
 | `cpu_usage_percent` | 80 | 90 |
 | `mem_used_percent` | 70 | 80 |
@@ -135,7 +139,7 @@ Each ClickHouse table has a time to live (TTL) written into its definition when 
 | `device_metrics` | Metric history | 30 days |
 | `device_alarm_history` | Alarms being set and cleared | 90 days |
 | `device_health_history` | Health status changes | 90 days |
-| `device_update_history` | How each update attempt ended | 365 days |
+| `device_update_history` | How each update attempt ended. Still written, but since 2.6.0 pages read this from PostgreSQL. | 365 days |
 | `device_connection_history` | Device connections | No TTL |
 
 Two environment variables look like they control retention and do not:

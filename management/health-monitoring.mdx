@@ -1,10 +1,12 @@
 ---
 title: "Health monitoring"
 sidebarTitle: "Health monitoring"
-description: "Set health profiles for a product, read a device's health status and metric charts, and see the alarms its firmware has raised."
+description: "See which devices need attention and why, choose what counts toward a device's health, and read its metric charts and alarms."
 ---
 
-NervesHub turns the metrics and alarms your devices report into a health status per device, charts of each metric over time, and a list of the alarms currently raised.
+NervesHub watches what your devices report and how they behave, and raises a **detection** when something looks wrong: a metric over its threshold, a connection that keeps dropping, an update that keeps failing. A device's health status is the worst of its detections that count.
+
+A product's **Health signals** page lists every detection. A device's **Health** tab shows its own, with charts of each metric.
 
 To send the data, set up the [Health extension](/extensions/health) in your firmware and turn it on for the product.
 
@@ -14,7 +16,8 @@ To send the data, set up the [Health extension](/extensions/health) in your firm
 | --- | --- |
 | Metrics, including your own | The [Health extension](/extensions/health). Devices on a client that implements it can use the standalone [Metrics extension](/extensions/metrics-and-alarms). |
 | Alarms | The [Health extension](/extensions/health). Devices on a client that implements it can use the standalone [Alarms extension](/extensions/metrics-and-alarms). |
-| Health status | Worked out by NervesHub from the metrics and the product's health profile. |
+| Detections | Raised by NervesHub from metrics, alarms, connections and update attempts. |
+| Health status | Worked out by NervesHub from the device's detections. |
 
 <Note>
   `nerves_hub_link` 2.14.0 sends metrics and alarms inside the Health report. It does not implement the standalone Metrics or Alarms extensions. See [Metrics and Alarms extensions](/extensions/metrics-and-alarms) for which clients do.
@@ -24,7 +27,11 @@ To send the data, set up the [Health extension](/extensions/health) in your firm
 
 - The Health extension turned on for the product and the device. A product created in the web UI starts with every extension on. A product created through the API or `nh` starts with every extension off. See [Extensions overview](/extensions/overview).
 - NervesHub 2.5.0 or later for health profiles.
-- ClickHouse on the instance for metric history charts, alarm history, and health profiles. See [What works without ClickHouse](#what-works-without-clickhouse) and [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
+- ClickHouse on the instance for metric history charts, alarm history, health profiles, flapping connections, anomalies and outliers. See [What works without ClickHouse](#what-works-without-clickhouse) and [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
+
+<Note>
+  The **Health signals** page and every detection except thresholds are on the main branch and are not in a tagged release as of NervesHub 2.6.1. On 2.6.1 and earlier, [health profiles](#health-profiles) are on the **Device health** tab of **Product settings**, and only their thresholds decide a device's status. Flapping connections replace the built-in **Disconnects** metric a profile could have there.
+</Note>
 
 ## Health status
 
@@ -32,24 +39,89 @@ Each device has one of these statuses:
 
 | Status | Meaning |
 | --- | --- |
-| **Healthy** | No metric in the device's health profile has reached a threshold. |
-| **Warning** | At least one metric has reached its warning threshold. |
-| **Unhealthy** | At least one metric has reached its unhealthy threshold. |
-| **Unknown** | NervesHub has nothing to judge: the profile has no metrics, or the device has not reported any of them. |
+| **Healthy** | Nothing that counts is open. |
+| **Warning** | The worst detection that counts is at **Warning**. |
+| **Unhealthy** | At least one detection counts as **Unhealthy**. |
+| **Unknown** | Nothing that counts is open, and NervesHub has no metrics to judge: the profile has none, or the device has not reported any of them. |
 
-NervesHub works the status out again each time the device reports metrics. When the device is not connected, its badge reads **No recent data**.
+The badge names what drives the status, such as "Warning · Memory over 85%". If more than one detection counts at that level, it adds how many others there are. Hover over the badge to list them all. When the device is not connected, the badge reads **No recent data**.
 
 The status appears in these places:
 
+- The product's [Health signals](#the-health-signals-page) page.
 - The **Health** card on the device's **Details** tab, with a tile for each featured metric.
-- The **Now** card on the device's **Health** tab, with every metric the device last reported. The **Health** tab carries a dot while a threshold is engaged.
+- The **Now** card on the device's **Health** tab, with every metric the device last reported and why the device has its status. The **Health** tab carries a dot while the device is not healthy.
 - The devices list. Filter by health under **Status**, and by alarm or metric value under **Alarms and metrics**. See [Finding devices](/management/finding-devices).
 
 A change of status can also be sent to your own systems as the `device.health_status_changed` event. See [Webhooks](/outbound/webhooks).
 
+## Detections
+
+| Detection | Raised when | Counts as, by default | Needs ClickHouse |
+| --- | --- | --- | --- |
+| **Threshold** | A metric reaches a level in the device's [health profile](#health-profiles) | **Warning** at its warning level, **Unhealthy** at its alert level | No, but see [below](#what-works-without-clickhouse) |
+| **Flapping connection** | The device [keeps dropping its connection](#flapping-connections) | **Warning** | Yes |
+| **Failing updates** | The device [keeps failing to take firmware](#failing-updates) | **Warning** | No |
+| **Alarm** | The device's firmware [raises an alarm](#alarms) | Nothing, until you add a rule | No |
+| **Anomaly** | A metric leaves [the range it usually reads on that device](#anomalies) | Nothing | Yes |
+| **Outlier** | A metric is [unlike the same metric on similar devices](#outliers) | Nothing | Yes |
+
+Most detections start as **Suspected** and become **Confirmed** if they last. Only confirmed ones count toward health. A threshold is confirmed from the start.
+
+A detection ends by itself when the device recovers. You can also [dismiss](#dismiss-a-detection) it.
+
+### Choose what counts toward health
+
+You need [a role that](/access/roles) can update the product.
+
+1. Open the product, select **Health signals**, then the **Settings** tab. It opens on **Health status**.
+2. For each kind of detection, choose what it makes a device. Thresholds can be **Warning** or **Unhealthy**. Flapping connections, failing updates, anomalies and outliers can also count for nothing.
+3. Click **Save**. NervesHub works out each device's status again.
+
+Alarms count by name, in [alarm rules](#alarm-rules).
+
+## The Health signals page
+
+Open a product and select **Health signals**. The number in the sidebar counts the devices that are Unhealthy or Warning.
+
+| Tab | What it shows |
+| --- | --- |
+| **Overview** | How many devices have each status, the five that have been Unhealthy or Warning longest, and what is driving those statuses |
+| **History** | How health moved over 7, 30 or 90 days: devices not healthy each day, the time devices took to get back to healthy, and what was detected. Needs ClickHouse. |
+| **Detections** | Every detection, open or ended |
+| **Settings** | What counts toward health, and the settings for each kind of detection |
+
+On the **Detections** tab, open detections are grouped by what they do to health: making devices Unhealthy, making them Warning, not counting, and not confirmed yet. You can:
+
+- Pick one or more kinds to list only those.
+- Filter by health, by metric or alarm, by firmware, or by device.
+- Group by device. With only failing updates picked you can group by firmware, and with only alarms picked, by name.
+- Switch to **Ended** to see what ended in the last 30 days, and how.
+
+<Note>
+  A member whose custom role is limited to devices with certain tags sees only those devices here. They do not see the **History** tab, the **Thresholds** and **Outliers** settings, or outliers. See [Roles](/access/roles).
+</Note>
+
+### Dismiss a detection
+
+Dismiss a detection when you know about it or it is not a problem. It stops counting toward health at once, and NervesHub stays quiet about it until the device settles.
+
+Click the **X** on a detection on the **Detections** tab or the device's **Health** tab. Choose **Expected change** or **Not a problem**, and add a note if you want one. To dismiss several, tick them on the **Detections** tab and click **Dismiss**.
+
+| Detection | It can be raised again once |
+| --- | --- |
+| Threshold | The metric has gone back within its warning level |
+| Flapping connection | The device has held one connection for the **End** time in its settings |
+| Failing updates | The device takes firmware, or fails to take different firmware |
+| Alarm | The alarm has stayed clear for the time in its settings. Dismissing does not clear the alarm on the device. |
+| Anomaly | NervesHub has learned the metric's usual range again, from readings after you dismissed it |
+| Outlier | The device is back in line with its peers, or runs other firmware |
+
+Dismissing an anomaly or an outlier needs the `anomaly:dismiss` permission. Every other kind needs `health_detection:dismiss`. The built-in **Manage** role has both.
+
 ## Health profiles
 
-A health profile is the set of thresholds that decides a device's status. Profiles belong to a product.
+A health profile is the set of thresholds a device's metrics are judged against. Each metric past a threshold is a detection. Profiles belong to a product.
 
 Every product has a **Default** profile. You can add a profile for a platform. A device whose firmware reports that platform uses its profile. Every other device uses **Default**.
 
@@ -57,7 +129,7 @@ Every product has a **Default** profile. You can add a profile for a platform. A
 
 A new product's **Default** profile starts with four metrics, each measured over 1 hour and each featured:
 
-| Metric | Warning at | Unhealthy at |
+| Metric | Warning level | Alert level |
 | --- | --- | --- |
 | `cpu_usage_percent` | 80 | 90 |
 | `mem_used_percent` | 70 | 80 |
@@ -66,11 +138,11 @@ A new product's **Default** profile starts with four metrics, each measured over
 
 ### How a threshold engages
 
-Each metric in a profile has two levels, **Warning** and **Unhealthy**. Each level has a threshold and a period, from 1 minute to 24 hours.
+Each metric in a profile has a **Warning level** and an **Alert level**. Each level has a threshold and a period, from 1 minute to 24 hours.
 
 A level engages when the metric's median over that level's period reaches the threshold: at least half the readings in the period are at or past it.
 
-By default a metric is unhealthy at or above its thresholds. You can flip a metric so that it is unhealthy at or below them, for values where low is the problem.
+By default a level is reached at or above its threshold. You can flip a metric so that its levels are reached at or below them, for values where low is the problem.
 
 <Note>
   A device nobody is watching reports once an hour by default. A short period then holds one reading at most. Use a period of several hours if you want more than one reading to count.
@@ -82,11 +154,11 @@ You need [a role that](/access/roles) can update the product.
 
 <Steps>
   <Step title="Open the profile">
-    Open the product, go to **Settings**, and select the **Device health** tab. Pick a profile under **Profiles**.
+    Open the product, select **Health signals**, then the **Settings** tab. Select **Thresholds** and pick a profile.
   </Step>
 
   <Step title="Add or change metrics">
-    Use **Add a metric…** to add any metric your devices report, or a built-in one. For each metric, set the **Warning at** and **Unhealthy at** thresholds and their periods. Click the `≥` or `≤` button to flip which direction is unhealthy.
+    Use **Add a metric…** to add any metric your devices report. For each metric, set the **Warning level** and **Alert level** thresholds and their periods. Click the `≥` or `≤` button to flip the direction.
 
     NervesHub offers **Use suggested** on a metric when it has at least a week of your fleet's readings for it and its suggestion differs from the thresholds you have. The suggestion marks what is unusual for your fleet.
   </Step>
@@ -96,25 +168,84 @@ You need [a role that](/access/roles) can update the product.
   </Step>
 
   <Step title="Check the effect and save">
-    The bar above the metrics shows how many of the profile's devices are healthy, warning, unhealthy or without data **Right now**. While you have unsaved changes it shows the counts **If you save**. Click **Save profile**, or **Discard**.
+    The bar above the metrics shows how many of the profile's devices are healthy, warning, unhealthy or without data **Right now**. While you have unsaved changes it shows the counts **If you save**. Click **Save**, or **Discard**.
   </Step>
 </Steps>
 
 ### Add a platform profile
 
-On the **Device health** tab, click **Add a platform profile** and choose a platform. The list holds the platforms reported by firmware uploaded to the product that do not have a profile yet.
+In the **Thresholds** settings, choose a platform from **Add a platform profile**. The new profile starts as a copy of **Default**. The list holds the platforms reported by firmware uploaded to the product that do not have a profile yet.
 
 To remove a platform profile, open it and click **Delete profile**. Its devices go back to **Default**. You cannot delete **Default**.
 
-### Built-in metrics
+## Flapping connections
 
-A profile can include a metric that NervesHub measures itself:
+A device is flapping when it keeps dropping its connection and coming back. NervesHub looks for this in every product with devices, every five minutes, unless you turn it off.
 
-| Metric | What it counts |
+A connection that ended as planned is not a drop: the device going to sleep or rebooting, a revoked key, someone asking the device to reconnect, or the server closing it during a deploy.
+
+| Setting | Default |
 | --- | --- |
-| **Disconnects** | How many times the device disconnected during the period. |
+| **Suspect** a device after this many drops | 3 within 1 hour |
+| **Confirm** it if it is still dropping after | 90 minutes |
+| **End** it once the device holds one connection for | 2 hours |
 
-A built-in metric cannot be featured.
+To change these, open **Health signals**, then **Settings**, then **Flapping connections**. **Checked against last week** shows how many devices your numbers would have flagged.
+
+## Failing updates
+
+A device has failing updates when updates to it keep failing. An update counts as a failure when the device reports an error, when it times out, or when the device comes back on its old firmware. An update the device declined or put off does not count.
+
+The first failure is suspected. The third in a row is confirmed. It ends when the device takes firmware, or when there is nothing left for it to take.
+
+To change how many failures confirm it, or to turn it off, open **Health signals**, then **Settings**, then **Failing updates**.
+
+Failing updates do not change what NervesHub sends. The [penalty box](/deployments/rollout-controls#penalty-box) decides when a device is held back, and dismissing a detection does not take a device out of it.
+
+## Anomalies
+
+<Note>
+  Anomalies are an early release. They are off for every product until you turn them on.
+</Note>
+
+An anomaly is a metric leaving the range it usually reads on that device. It catches changes a fixed threshold misses, such as memory climbing on a device that normally uses very little.
+
+NervesHub learns each device's usual range from its last 7 days of readings. A device needs a day of readings on its current firmware before it has a range, so a device is not judged for about a day after an update.
+
+By default, an anomaly is suspected after 45 minutes outside the range and confirmed after 12 hours. It ends once the metric has been back inside for an hour. An instance can run its own detector with different timings.
+
+### Turn on anomalies
+
+You need [a role that](/access/roles) can update the product.
+
+1. Open **Health signals**, then **Settings**, then **Anomalies**.
+2. Switch on **Watch for anomalies**.
+3. Click **Save** and confirm.
+
+### Choose the metrics
+
+A product starts with CPU, 5 and 15 minute load average, memory used and disk used, each watched for a rise. You can watch up to 7 metrics. For each, choose whether a rise or a fall is the problem, and the **Minimum change**: how far past its usual range the metric must go, in its own unit.
+
+Changing the list needs the `anomaly:configure` permission. After you save, nothing is judged until the new ranges are ready.
+
+## Outliers
+
+An outlier is a device with a metric far from the same metric on its peers: the devices running the same firmware with the same amount of memory. A group needs at least 10 devices to be compared.
+
+NervesHub compares each hour of the last day. A device is an outlier on a metric when at least half of its hours are far from the group, and it reported in at least 6 of them.
+
+Outliers are on by default. A product starts with these metrics:
+
+| Metric | Flag when it is | By at least |
+| --- | --- | --- |
+| `cpu_usage_percent` | Higher or lower | 10 points |
+| `mem_used_percent` | Higher or lower | 10 points |
+| `load_5min` | Higher or lower | 0.5 |
+| `disk_used_percentage` | Higher | 10 points |
+
+To compare other metrics, up to 10, or to turn outliers off, open **Health signals**, then **Settings**, then **Outliers**.
+
+Outliers count toward health only while [anomalies](#turn-on-anomalies) are also on for the product. With anomalies off, you still see the outliers NervesHub finds, but they cannot be dismissed.
 
 ## Metric charts
 
@@ -125,6 +256,10 @@ The device's **Health** tab has a **History** card with a chart for each metric 
 - Switch between **Line** and **Scatter** chart styles.
 
 Sizes that only qualify another metric (`mem_size_mb`, `disk_total_kb`, `disk_available_kb`) are not charted.
+
+Above the charts, a timeline covers the same time frame. It shows the device's health status, its [connection](/management/insights#connection-history), and each detection: when it was open, and what it did to the status.
+
+Where NervesHub compares the device with its peers, each chart also shows the range its peers read. Where anomalies are on, a chart with an anomaly shows the device's usual range and where the metric left it.
 
 Metric history is kept for 30 days. Each reading records the firmware the device was running, so you can compare a metric across releases.
 
@@ -143,9 +278,9 @@ See the [CLI reference](/cli/reference) and the [API overview](/api/overview).
 
 ## Alarms
 
-Your firmware raises and clears alarms, and NervesHub shows the set that is currently raised. A metric crossing a threshold changes the device's [health status](#health-status), not its alarms.
+Your firmware raises and clears alarms. NervesHub shows the ones raised now and keeps each as a detection. NervesHub never raises an alarm itself: a metric crossing a threshold is a separate detection.
 
-The **Alarms** row sits at the foot of the **Health** card on the **Details** tab and the **Now** card on the **Health** tab. It shows how many alarms are active. Each alarm is listed with its name, its description, and when it was raised. With no alarms it reads **None active**.
+The **Alarms** row at the foot of the **Health** card on the **Details** tab lists the alarms raised now, each with its name, its description, and when it was raised. With no alarms it reads **None active**. The device's **Health** tab lists alarms with its other detections.
 
 The row appears when Health or Alarms is turned on for both the product and the device.
 
@@ -160,13 +295,33 @@ A device that disconnects keeps its alarms in NervesHub. They are corrected when
 
 To set up alarms in firmware, see [Alarms in the Health extension](/extensions/health#alarms).
 
+### Alarm rules
+
+An alarm does not affect a device's health until you add a rule for it.
+
+1. Open **Health signals**, then **Settings**, then **Alarms**.
+2. Click **Add a rule**. Enter an alarm name, or the start of one ending in `*`, such as `SoilProbe.*`.
+3. Choose whether a confirmed alarm counts as Warning, Unhealthy or nothing, or whether to ignore it.
+4. Click **Add**, then **Save**.
+
+An exact name wins over a prefix, and a longer prefix wins over a shorter one. **Any other alarm** covers names without a rule. A product can have up to 50 rules.
+
+An alarm is confirmed once it has stayed raised for 10 minutes, or the third time it is raised. Its detection ends once the alarm has stayed clear for 15 minutes. You can change both times.
+
+An ignored alarm raises no detection. It still shows on the **Details** tab, marked **Ignored**. NervesHub ignores `NervesHubLink.UpdateInProgress` unless you add a rule for it, because NervesHubLink raises it during every update.
+
+NervesHub keeps detections for at most 10 alarm names per device, not counting ignored ones. If a device raises more, you get a [product notification](/management/notifications). Put changing values, such as a sensor's ID, in an alarm's description rather than its name.
+
 ## What works without ClickHouse
 
 | Feature | Without ClickHouse |
 | --- | --- |
 | Current metric values | Shown. |
 | Current alarms | Shown. |
-| Health status | Worked out from the latest report alone, against the fixed [default thresholds](#default-thresholds). Your health profile is not used. |
+| Thresholds | Judged on the latest report alone, against the fixed [default thresholds](#default-thresholds). Your health profile is not used. |
+| Failing updates and alarms | Detected, and count toward health as you set. |
+| Flapping connections, anomalies and outliers | Not detected. |
+| **Health signals**, **History** tab | Not shown. |
 | Metric history charts | Empty. The **Health** tab says metric history needs analytics. |
 | Alarm history | Not recorded. |
 | `GET .../metrics` | Answers `501`. |
@@ -175,6 +330,7 @@ To set up alarms in firmware, see [Alarms in the Health extension](/extensions/h
 
 - [Health extension](/extensions/health)
 - [Metrics and Alarms extensions](/extensions/metrics-and-alarms)
+- [Insights and history](/management/insights)
 - [Webhook events](/outbound/webhooks#events)
 - [Product notifications](/management/notifications)
 - [ClickHouse for a self-hosted instance](/hosting/clickhouse)

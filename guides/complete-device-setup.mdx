@@ -467,7 +467,7 @@ config :nerves_hub_link,
 
 Custom metrics are charted, but they only affect a device's health status once they are in a [health profile](/management/health-monitoring#health-profiles). Profiles need ClickHouse on the instance. See [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
 
-Open **Product settings** and select the **Device health** tab. Pick **Default** under **Profiles**, use **Add a metric…** to add `battery_percent`, and set **Warning at** and **Unhealthy at**. The metric is listed once a device has reported it. Click the `≥` button to flip it to `≤`, because a low battery is the problem. Click the star in the **Featured** column to give the metric a tile on the device page, then click **Save profile**. [Edit a profile](/management/health-monitoring#edit-a-profile) covers each control, and [How a threshold engages](/management/health-monitoring#how-a-threshold-engages) explains how to choose the period.
+Select **Health signals** in the product sidebar, open the **Settings** tab, and select **Thresholds**. Pick **Default**, use **Add a metric…** to add `battery_percent`, and set its **Warning level** and **Alert level**. The metric is listed once a device has reported it. Click the `≥` button to flip it to `≤`, because a low battery is the problem. Click the star in the **Featured** column to give the metric a tile on the device page, then click **Save**. On NervesHub 2.6.1 and earlier, profiles are on the **Device health** tab of **Product settings** instead. [Edit a profile](/management/health-monitoring#edit-a-profile) covers each control, and [How a threshold engages](/management/health-monitoring#how-a-threshold-engages) explains how to choose the period.
 
 ### Check it works
 

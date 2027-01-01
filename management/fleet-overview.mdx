@@ -18,9 +18,9 @@ Selecting a product opens its **Insights** page.
 
 ## A product
 
-Every product page has a sidebar. Its header names the organization and product and counts the devices online. The links are **Insights**, **Devices**, **Deployment groups**, **Firmware**, **Archives**, **Support scripts**, **Errors**, **Notifications**, and **Product settings**.
+Every product page has a sidebar. Its header names the organization and product and counts the devices online. The links are **Insights**, **Devices**, **Deployment groups**, **Firmware**, **Archives**, **Health signals**, **Errors**, **Support scripts**, **Notifications**, and **Product settings**.
 
-Some links carry a status line. **Devices** shows how many devices are unhealthy, or failing that, how many have warnings. **Deployment groups** shows a release that is awaiting approval. **Notifications** shows a count.
+Some links carry a status line. **Devices** shows how many devices need attention, or if none do, how many have warnings. **Health signals** shows how many devices are Unhealthy or Warning. **Deployment groups** shows a release that is awaiting approval. **Notifications** shows a count.
 
 <Note>
   A member whose custom role is limited to devices with certain tags sees only those devices. Pages built from all of a product's devices, such as **Insights** and **Notifications**, are closed to them. See [Roles](/access/roles).
@@ -30,8 +30,13 @@ Some links carry a status line. **Devices** shows how many devices are unhealthy
 | --- | --- | --- |
 | **Insights** | What the fleet is made of by connection, health and firmware version, and how that has moved | [Insights and history](/management/insights) |
 | **Devices** | Which devices match a state, a filter or a query | [Finding devices](/management/finding-devices) |
+| **Health signals** | Which devices are not healthy, why, and what counts toward their health | [Health monitoring](/management/health-monitoring#the-health-signals-page) |
 | **Notifications** | What NervesHub noticed that nothing else would show you | [Product notifications](/management/notifications) |
 | **Support scripts** | The scripts you can run on a device | [Support scripts](/management/support-scripts) |
+
+<Note>
+  **Health signals** is on the main branch and is not in a tagged release as of NervesHub 2.6.1.
+</Note>
 
 <Note>
   The fleet dashboard from NervesHub 2.4 and earlier was removed in 2.5.0. **Insights** takes its place.
@@ -45,11 +50,17 @@ Some links carry a status line. **Devices** shows how many devices are unhealthy
 | --- | --- |
 | **All** | Every device |
 | **Online** | Connected now |
-| **Needs attention** | Unhealthy, stopped taking updates after repeated failures, or not seen in 14 days |
+| **Needs attention** | Unhealthy, failing to take updates, or with an unusual metric |
 | **Updating** | Installing an update now |
 | **Offline** | Not connected now, including devices never seen |
 
-**Needs attention** has its own reasons to narrow by: **Unhealthy**, **Update failing**, and **Not seen 14 d+**.
+**Needs attention** has its own reasons to narrow by:
+
+* **Unhealthy**: the device's [health status](/management/health-monitoring#health-status) is Unhealthy.
+* **Failing**: the device has confirmed [failing updates](/management/health-monitoring#failing-updates).
+* **Anomaly** and **Outliers**: a metric is unlike the device's own past, or unlike similar devices. These show only when [anomalies](/management/health-monitoring#anomalies) are on for the product.
+
+On NervesHub 2.6.1 and earlier the reasons are **Unhealthy**, **Update failing**, and **Not seen 14 d+**.
 
 The table always shows the device. You choose which of the other columns show: **Health**, **Firmware**, **Platform**, **Deployment group**, **Connection**, and **Tags**.
 
@@ -64,7 +75,7 @@ Selecting a device's identifier opens its page. The header shows the device's co
 | Tab | What it shows | More |
 | --- | --- | --- |
 | **Details** | Health, firmware updates, support scripts, and general info | |
-| **Health** | Health status, metric charts, and when the device was online | [Health monitoring](/management/health-monitoring) |
+| **Health** | Health status and what drives it, metric charts, and when the device was online | [Health monitoring](/management/health-monitoring) |
 | **Firmware History** | Each firmware the device reported, and how each update sent to it ended | [Insights and history](/management/insights) |
 | **Console** | A remote IEx console | [Remote console](/management/remote-console) |
 | **System Shell** | A shell on the device | [Local shell](/extensions/local-shell) |
@@ -84,13 +95,13 @@ A battery device that sleeps between reports can tell NervesHub so, and shows as
 
 ## What needs ClickHouse
 
-Current state is always available: the devices list, the device page, what the fleet is made of on **Insights**, and the list of devices failing to update.
+Current state is always available: the devices list, the device page, each device's update history, what the fleet is made of on **Insights**, and the list of devices failing to update.
 
 History needs ClickHouse on the NervesHub instance:
 
-* The trend charts and the **Flapping** list on **Insights**
-* The connection lane on a device's **Health** tab
-* The **Update attempts** view on a device's **Firmware History** tab
+* The trend charts, the **Device health signals** card and the **Flapping** list on **Insights**
+* The health and connection timeline on a device's **Health** tab
+* The **History** tab on **Health signals**
 * The **Data History**, **Logs**, and **Errors** tabs
 * Metric history charts
 

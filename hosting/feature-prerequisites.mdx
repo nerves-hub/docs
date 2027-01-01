@@ -45,7 +45,7 @@ Everything in the next section is off.
 | --- | --- | --- |
 | [Shared secret authentication](#shared-secret-authentication) | `DEVICE_SHARED_SECRETS_ENABLED=true` | Only certificate authentication works. |
 | [Logging, Error reports and Metrics extensions](#clickhouse) | `CLICKHOUSE_URL` | The extensions are not offered to devices. |
-| [Metric history, Insights trends, connection and update history, Data History, health profiles](#clickhouse) | `CLICKHOUSE_URL` | Charts and history are empty or replaced by a notice. Health profiles are not evaluated. |
+| [Metric history, Insights trends, connection history, Data History, health profiles](#clickhouse) | `CLICKHOUSE_URL` | Charts and history are empty or replaced by a notice. Health profiles are not evaluated. |
 | [Two-factor authentication](#secrets-encryption-key) | `SECRETS_ENCRYPTION_KEY` | Users cannot turn it on, and organizations cannot require it. |
 | [Teams and Discord channels](#secrets-encryption-key) | `SECRETS_ENCRYPTION_KEY` | The options are shown, but saving a channel fails. |
 | [Slack](#slack) | A Slack app, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SECRETS_ENCRYPTION_KEY`, and `SLACK_SIGNING_SECRET` or `SLACK_APP_TOKEN` | Slack is hidden. |
@@ -79,7 +79,7 @@ Developer page: [Shared secret authentication](/auth/shared-secret).
 
 ## ClickHouse
 
-Set `CLICKHOUSE_URL` to connect NervesHub to a ClickHouse database. NervesHub stores high-volume device data there: metric history, logs, error reports, connection history, update history and the device message log.
+Set `CLICKHOUSE_URL` to connect NervesHub to a ClickHouse database. NervesHub stores high-volume device data there: metric history, logs, error reports, connection history, health history and the device message log. Update history does not need it since NervesHub 2.6.0.
 
 Without it:
 
