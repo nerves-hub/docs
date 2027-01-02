@@ -26,10 +26,11 @@ An extension only runs when three things agree:
 | [Network identity](/extensions/network-identity) | Identities the device holds on networks such as iroh, NetBird, Tailscale or WireGuard | 2.13.0 | Yes | No |
 | [Logging](/extensions/logging) | Device log lines, stored and searchable | 2.13.0 | No | Yes |
 | [Error reports](/extensions/error-reports) | Crashes and exceptions, grouped into issues | 2.13.0 | No | Yes |
+| [Components](/extensions/components) | What the device is connected to, with versions, readings and state. Early release | Main branch only | No | Only for charts and history |
 | [Metrics](/extensions/metrics-and-alarms) | Metrics on their own, batched and timestamped by the device | Not implemented | — | Yes |
 | [Alarms](/extensions/metrics-and-alarms) | Alarms sent as they are raised and cleared | Not implemented | — | No |
 
-NervesHub 2.3.0 introduced extensions. NervesHub 2.5.0 added Metrics, Alarms, Error reports, Network identity, batched logging and version negotiation.
+NervesHub 2.3.0 introduced extensions. NervesHub 2.5.0 added Metrics, Alarms, Error reports, Network identity, batched logging and version negotiation. NervesHub 2.6.0 added Components.
 
 An instance without ClickHouse does not advertise Logging, Error reports or Metrics to devices, so they never attach. See [Feature prerequisites](/hosting/feature-prerequisites#clickhouse).
 
@@ -37,7 +38,7 @@ An instance without ClickHouse does not advertise Logging, Error reports or Metr
 
 <Steps>
   <Step title="Include it in your firmware">
-    Health, Geo and Network identity are in the default list. Local shell joins the default list when your project depends on `ExPTY`. Logging and Error reports are not in the default list, so you name them:
+    Health, Geo and Network identity are in the default list. Local shell joins the default list when your project depends on `ExPTY`. Logging, Error reports and [Components](/extensions/components) are not in the default list, so you name them. This list adds the first two:
 
     ```elixir
     # config/target.exs

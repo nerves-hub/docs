@@ -1,0 +1,213 @@
+---
+title: "Containers"
+description: "Report the Docker or Podman containers a Linux device runs, and send them new images with a deployment group's release."
+---
+
+A Linux device that runs its application in Docker or Podman can report each container as a [component](/extensions/components). NervesHub then shows which image every container runs, and a deployment group's release can send a new one.
+
+NervesHub does not talk to Docker or Podman. Your application on the device reads the containers from the runtime, reports them, and replaces them when an update arrives.
+
+<Warning>
+  Container images are not signed yet, unlike firmware. A digest or checksum proves only that the device got the image NervesHub named. Anyone who can create a release, or who takes control of your NervesHub instance, can name any image and the device will run it.
+
+  Until images can be signed, limit who holds `deployment_group:release:manage`, or have the device check each image against a key NervesHub does not hold, such as a cosign signature.
+</Warning>
+
+## Requirements
+
+- NervesHub 2.6.0 or later, with [Components turned on](/extensions/components) for the product.
+- The main branch of `nerves_hub_link`. The Components extension is not in a tagged release yet.
+- Code in your application that reads and controls Docker or Podman.
+
+## Report a container
+
+Report the services that are meant to stay up, such as those in a Compose file. Leave out one-off containers like migrations and builds. When a container you have reported is no longer listed, NervesHub marks it **Missing** until someone forgets it.
+
+Return them from `components_sync/1` in your [Client module](/extensions/components#answer-when-nerveshub-asks), along with any other components the device has:
+
+```elixir
+defmodule MyApp.NervesHubLinkClient do
+  use NervesHubLink.Client
+
+  @impl NervesHubLink.Client
+  def components_sync(_opts) do
+    {:ok, Enum.map(MyApp.Containers.list(), &MyApp.Containers.to_component/1)}
+  end
+end
+```
+
+`MyApp.Containers` stands for your own code. Its `to_component/1` returns a map like this one:
+
+```elixir
+%{
+  namespace: "container",
+  vendor: "ghcr.io",
+  model: "acme/shop-web",
+  serial: "shop/web",
+  name: "Web",
+  address: "docker",
+  versions: %{
+    image: "2.6.0",
+    image_digest: "sha256:9f2c6e1d4b...",
+    image_id: "sha256:4b1e07a3c2..."
+  },
+  state: %{status: "running", health: "healthy"}
+}
+```
+
+| Field | What to send |
+| --- | --- |
+| `namespace` | `container` |
+| `vendor` | The registry's host, such as `ghcr.io`. Use `docker.io` for Docker Hub, and `local` for an image built on the device. |
+| `model` | The repository, without the host, tag or digest: `acme/shop-web`. Docker Hub's official images start with `library/`, as in `library/postgres`. |
+| `serial` | The Compose project and service: `shop/web`. Add the number for a service with replicas: `shop/web/2`. Without Compose, use the container's name. |
+| `address` | Optional. The runtime: `docker` or `podman`. |
+
+Never use the container ID as the `serial`. Every update creates a container with a new ID, so NervesHub would see a new component each time and mark the old one Missing.
+
+### Versions
+
+Send all three keys. NervesHub shows `image` to people, and checks updates against the other two.
+
+| Key | Value |
+| --- | --- |
+| `image` | The image's `org.opencontainers.image.version` label, or its tag if it has no label |
+| `image_digest` | The digest the image was pulled by. Leave it out for an image that was loaded from a file or built on the device. |
+| `image_id` | The image's ID, as the runtime reports it |
+
+Read the last two from the runtime:
+
+```bash
+docker image inspect --format '{{.Id}}' ghcr.io/acme/shop-web:2.6.0
+```
+
+```bash
+docker image inspect --format '{{json .RepoDigests}}' ghcr.io/acme/shop-web:2.6.0
+```
+
+Each entry in `RepoDigests` looks like `ghcr.io/acme/shop-web@sha256:9f2c...`. Find the one for the repository the container runs, and send only the part after `@`.
+
+### State and readings
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| State | `status` | `created`, `running`, `paused`, `restarting`, `exited` or `dead`. Send Podman's `stopped` as `exited`. |
+| State | `health` | `starting`, `healthy` or `unhealthy`. Leave it out if the container has no health check. |
+| Reading | `cpu` | Percent of the whole device, from 0 to 100. `docker stats` gives percent of one core, so divide by the number of CPUs. |
+| Reading | `memory_mb` | Memory in use, in MB |
+| Reading | `restart_count` | How often the runtime has restarted the container |
+
+State does not change a component's status. A container that has exited or is unhealthy still shows as **Working**, so check its state on the **Components** tab.
+
+Set `reachable: false` only when the runtime itself does not answer, such as when the Docker daemon is down.
+
+## Add an image
+
+Adding an image needs `component_artifact:upload`. Select **Components** in the sidebar, open the container's model, and click **Add version**. Then choose where devices get the image:
+
+| | From its registry | From an uploaded archive |
+| --- | --- | --- |
+| Use it when | The registry is public and your devices can reach it | The registry is private, or your devices can't reach it |
+| What NervesHub stores | A reference | The whole image |
+| What the device downloads | Only the layers it does not have | The whole image, every time |
+| Key it updates | `image_digest` | `image_id` |
+| Platforms | Every platform the image has | One |
+
+<Tabs>
+  <Tab title="From its registry">
+    Enter a tag, a digest or a whole reference, such as `2.6.1` or `ghcr.io/acme/shop-web:2.6.1`. It has to be the same repository the containers report.
+
+    NervesHub looks a tag up once and keeps the digest it points to. Moving the tag later changes nothing, so every device in a release gets the same image.
+
+    NervesHub reads the registry without credentials, and has nowhere to store any. Devices pull with their own. Each member can look up 30 references every ten minutes.
+
+    <Note>
+      Adding a private registry image without uploading it is on the main branch and not in a tagged release as of NervesHub 2.6.1. Until then, upload an archive.
+    </Note>
+  </Tab>
+  <Tab title="From an uploaded archive">
+    Save one image, for one platform, and gzip it. With Docker 25 or later:
+
+    ```bash
+    docker save ghcr.io/acme/shop-web:2.6.1 | gzip > shop-web-2.6.1.tar.gz
+    ```
+
+    With Podman:
+
+    ```bash
+    podman save --format oci-archive ghcr.io/acme/shop-web:2.6.1 | gzip > shop-web-2.6.1.tar.gz
+    ```
+
+    If NervesHub says the archive holds more than one platform, save it again with `docker save --platform linux/arm64`.
+
+    The largest upload is 200 MB, unless your instance sets `ARCHIVE_UPLOAD_MAX_SIZE`.
+  </Tab>
+</Tabs>
+
+NervesHub warns you when the image has no platform for some of the devices that run this model. You can still add it.
+
+To send the image, pick it under **Components** when you [create a release](/updates/components#send-it-with-a-release). A release carries one image for each container model.
+
+<Warning>
+  A release that keeps the same firmware skips the group's [workflow](/concepts/deployment-workflows), and goes to every device on that firmware at once.
+</Warning>
+
+## Install an image
+
+Your [installer](/updates/components#write-the-installer) gets container updates in the same list as any other component. Fetch the image by its `format`:
+
+```elixir
+# The image is in a registry. `reference` is pinned by digest.
+defp fetch_image(%{format: :image_reference} = update) do
+  case System.cmd("docker", ["pull", update.reference], stderr_to_stdout: true) do
+    {_output, 0} -> {:ok, update.reference}
+    {_output, _status} -> {:error, :download_failed}
+  end
+end
+
+# The image is a file hosted by NervesHub.
+defp fetch_image(%{format: :docker_archive} = update) do
+  with {:ok, path} <- MyApp.Downloads.fetch(update.url, update.sha256) do
+    case System.cmd("docker", ["load", "--input", path], stderr_to_stdout: true) do
+      {output, 0} -> {:ok, loaded_image(output)}
+      {_output, _status} -> {:error, :install_failed}
+    end
+  end
+end
+
+# Docker prints "Loaded image: <name>", or "Loaded image ID: <id>" without a tag.
+defp loaded_image(output) do
+  [_, image] = Regex.run(~r/Loaded image(?: ID)?: (\S+)/, output)
+  image
+end
+```
+
+Both return the image to run. `MyApp.Downloads.fetch/2` stands for your own code, which downloads the file and checks it against `sha256`.
+
+Then replace the container:
+
+1. Report `:installing`. Stop if that returns an error.
+2. Point the service at the new image and recreate it, such as with `docker compose up -d web`. The ports, volumes and environment stay in the Compose file on the device. NervesHub does not send them.
+3. Wait for the container to run, and to become healthy if it has a health check.
+4. If it does not, go back to the old image and report `:failed` with `reason: :rolled_back`.
+5. If it does, report `:installed`, then send the container again with its new `versions`, using `put_component/1`.
+
+Keep the old image until step 5, so that step 4 has something to go back to.
+
+Always pull by `reference`, never by `tag`, because a tag can move. For an archive, check `platform` first, and report `:failed` with `reason: :not_applicable` if the device can't run it.
+
+### How NervesHub confirms the update
+
+An update is done when the container reports the new image under the key it updates. Runtimes don't all report the same digest for one image, so NervesHub accepts more than one:
+
+- **From a registry:** the digest of the reference, or of any platform's manifest under it.
+- **From an archive:** the digest of the image's config, or the one the archive's `index.json` points to.
+
+Send what your runtime gives you. A container that has never reported the key is still sent the image, and shows as **sent, can't confirm**.
+
+## Related pages
+
+- [Components extension](/extensions/components)
+- [Updating components](/updates/components)
+- [Releases](/deployments/releases)
+- [Container contract in the NervesHub repository](https://github.com/nerves-hub/nerves_hub_web/blob/main/docs/containers.md)

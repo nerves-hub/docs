@@ -33,6 +33,7 @@ The Health, Geo, Alarms, Local Shell and Network Identity extensions do not depe
 | Product **Health signals** ([Health monitoring](/management/health-monitoring#what-works-without-clickhouse)) | Thresholds, failing updates and alarms still work. Flapping connections, anomalies and outliers are not detected, and there is no **History** tab. |
 | Product **Insights** ([Insights and history](/management/insights)) | Fleet composition and the list of devices failing to update still work. The trends row, the **Device health signals** card and the **Flapping** list are left out. |
 | Health profiles (**Health signals**, **Settings** tab, **Thresholds**) | You can edit and save health profiles. The preview of what a change does to the fleet, and the fleet's observed readings, are not available. |
+| Device page, **Components** tab ([Components](/extensions/components)) | Lists components with their latest readings and state. Charts, the state timeline and each component's history are empty. |
 | Alarm history and health status history | Not recorded. Current alarms and current health status still work. |
 
 <Note>
@@ -140,6 +141,8 @@ Each ClickHouse table has a time to live (TTL) written into its definition when 
 | `device_alarm_history` | Alarms being set and cleared | 90 days |
 | `device_health_history` | Health status changes | 90 days |
 | `device_update_history` | How each update attempt ended. Still written, but since 2.6.0 pages read this from PostgreSQL. | 365 days |
+| `device_component_readings` | Readings from a device's components | 30 days |
+| `device_component_history` | Components appearing, going missing and changing version or state | 90 days |
 | `device_connection_history` | Device connections | No TTL |
 
 Two environment variables look like they control retention and do not:

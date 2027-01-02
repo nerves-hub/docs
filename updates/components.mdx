@@ -1,0 +1,285 @@
+---
+title: "Updating components"
+sidebarTitle: "Updating components"
+description: "Upload new versions for a device's components, send them with a deployment group's release, and install them on the device."
+---
+
+A deployment group's release can carry new versions for the [components](/extensions/components) attached to a device, as well as the device's firmware. Use this to update the firmware of a microcontroller or a Zigbee sensor, or the configuration of a door lock.
+
+NervesHub tells each device which versions its release wants. Your application installs them, decides the order and any retries, and reports how each one goes.
+
+<Note>
+  Components are an early release and may still change. Send feedback as a [GitHub issue](https://github.com/nerves-hub/nerves_hub_web/issues).
+</Note>
+
+## Requirements
+
+- NervesHub 2.6.0 or later.
+- A device that already [reports its components](/extensions/components), with the version of each one.
+- The main branch of `nerves_hub_link`. The functions on this page were merged after 2.15.0 and are not in a tagged release yet.
+- An installer in your application. `nerves_hub_link` does not install anything on a component itself.
+
+Each action in the web UI needs a permission, which the **Manage** role has:
+
+| Action | Permission |
+| --- | --- |
+| Upload a version | `component_artifact:upload` |
+| Delete a version | `component_artifact:delete` |
+| Create a release, or retry failed updates | `deployment_group:release:manage` |
+
+The **Components** page is not available to a member whose [role](/access/roles) is limited to some devices.
+
+<Warning>
+  Component files are not signed, unlike firmware and archives. The SHA-256 checksum proves only that the device got the file NervesHub named. Anyone who can create a release can send any uploaded file to your components. If a component must only run code you built, have it check the file against a key of its own, such as with a bootloader that accepts only signed images.
+</Warning>
+
+## How an update works
+
+1. You upload a version for a component model.
+2. You create a release that carries it.
+3. NervesHub sends the device the list of versions, once the device runs the release's firmware.
+4. Your installer updates each component that needs it and reports its progress.
+5. The device reports the component's new version, and NervesHub marks the update done.
+
+NervesHub matches versions by the keys in a component's `versions`. A version you upload fills one key of one model, such as `firmware` on a power controller, and a component is up to date when it reports that version under that key.
+
+## Write the installer
+
+Implement `components_updates_available/1` in the [Client module](/extensions/components#answer-when-nerveshub-asks) that reports your components. Hand the work to a process your application supervises, and return:
+
+```elixir
+defmodule MyApp.NervesHubLinkClient do
+  use NervesHubLink.Client
+
+  @impl NervesHubLink.Client
+  def components_updates_available(updates) do
+    MyApp.ComponentUpdater.run(updates)
+  end
+end
+```
+
+```elixir
+# config/target.exs
+config :nerves_hub_link, client: MyApp.NervesHubLinkClient
+```
+
+This updater installs one component at a time:
+
+```elixir
+defmodule MyApp.ComponentUpdater do
+  use GenServer
+
+  alias NervesHubLink.Extensions.Components
+
+  def start_link(_opts), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+  def run(updates), do: GenServer.cast(__MODULE__, {:run, updates})
+
+  @impl GenServer
+  def init(_opts), do: {:ok, nil}
+
+  @impl GenServer
+  def handle_cast({:run, updates}, state) do
+    for update <- updates, serial <- update.serials do
+      install(update, serial)
+    end
+
+    {:noreply, state}
+  end
+
+  defp install(update, serial) do
+    with :ok <- report(update, serial, :downloading),
+         {:ok, path} <- MyApp.Downloads.fetch(update.url, update.sha256),
+         :ok <- report(update, serial, :installing),
+         :ok <- MyApp.PowerController.flash(serial, path) do
+      report(update, serial, :installed)
+
+      # Report the new version, which is what marks the update done.
+      Components.put_component(MyApp.PowerController.to_component(serial))
+    else
+      # Cancelled, already finished, or replaced by a newer list.
+      {:error, reason} when reason in [:cancelled, :finished, :unknown_update] ->
+        :ok
+
+      {:error, reason} ->
+        report(update, serial, :failed, reason: reason)
+    end
+  end
+
+  defp report(update, serial, status, opts \\ []) do
+    Components.report_update_status(update.update_id, serial, status, opts)
+  end
+end
+```
+
+`MyApp.Downloads` and `MyApp.PowerController` stand for your own code. In this example `fetch/2` returns `{:error, :download_failed}` or `{:error, :checksum_mismatch}`, and `flash/2` returns `{:error, :install_failed}`. Those are three of the [failure reasons](#failure-reasons) NervesHub accepts.
+
+Add `MyApp.ComponentUpdater` to your application's supervision tree. A device with no installer reports every update as `not_applicable` and changes nothing.
+
+### What the installer receives
+
+Each item in the list is a `NervesHubLink.Extensions.Components.Update`:
+
+| Field | Description |
+| --- | --- |
+| `update_id` | Identifies this version on this device. Pass it back with every report. |
+| `namespace`, `vendor`, `model` | The model the version is for |
+| `serials` | The components on this device that still need it |
+| `key`, `version` | What a component reports in `versions` once it is updated |
+| `label` | A readable name for the version, or `nil` |
+| `format` | `:uf2`, `:zigbee_ota` or `:binary` for a file. [Container images](/extensions/containers#install-an-image) use `:docker_archive` and `:image_reference`. |
+| `url`, `size`, `sha256` | The file to download. Check it against `sha256` before you install it. |
+| `expires_at` | When `url` stops working, at least 24 hours after it was sent |
+
+The list holds everything left to do each time, and NervesHub can send it again while you are still working. The same `update_id` is the same update. In the example above, a component that is already finished returns `{:error, :finished}` and is skipped.
+
+### Rules for an installer
+
+- Report `:installing` before you write anything to a component. If that returns `{:error, :cancelled}`, do not install.
+- Once a component has started installing, let it finish, even if its update leaves the list.
+- Check that the component can take the file. If it can't, report `:failed` with `reason: :not_applicable`.
+- After `:installed`, send the component's new version with `put_component/1`, and return it from [`components_sync/1`](/extensions/components#answer-when-nerveshub-asks) from then on.
+
+An update is cancelled when its version leaves the release, or when the device starts updating its own firmware. `nerves_hub_link` reports the cancellation for you.
+
+### Retry on the device
+
+NervesHub does not retry a failed update. To try again, report `:retrying` with the reason and the attempt, and wait longer before each try:
+
+```elixir
+Components.report_update_status(update.update_id, serial, :retrying,
+  reason: :download_failed,
+  attempt: 2
+)
+```
+
+Report `:failed` only when you give up, because that ends the update for that component.
+
+If a component can't be updated yet, such as a Zigbee sensor that is asleep, report `:waiting` with a `detail` that says why. Its URL may have expired by the time it wakes. Call `Components.request_target_versions/0` to get the list again with new URLs, which NervesHub answers at most once a minute.
+
+## Upload a version
+
+<Steps>
+  <Step title="Open the upload dialog">
+    Select **Components** in the sidebar, then click **Upload artifact**. You can also open a model and upload a version from its page.
+
+    A model is listed once a device has reported a component of it.
+  </Step>
+
+  <Step title="Choose the file">
+    NervesHub reads the file as soon as you choose it, and offers only the models it can be for:
+
+    | File | What NervesHub reads | Models it can be for |
+    | --- | --- | --- |
+    | Zigbee OTA | Manufacturer and version, from its header | `zigbee` models from that manufacturer |
+    | UF2 | Chip family, from its blocks | Models of that chip family. If NervesHub can't tell, any model except a `zigbee` or `container` one. |
+    | Anything else | Nothing | Any model except a `zigbee` or `container` one |
+
+    Container models take images, which you add from the model's own page. See [Containers](/extensions/containers#add-an-image).
+  </Step>
+
+  <Step title="Say what it updates">
+    Pick the key under **What it updates**. The list has `firmware` and every other key that model's components report. A Zigbee OTA file always updates `firmware`.
+  </Step>
+
+  <Step title="Check the version">
+    **Version** has to be exactly what the component reports after the update. NervesHub compares the two as text, so `1.5.0` and `v1.5.0` are different versions.
+
+    To show something more readable, fill in **Label**. NervesHub shows the label in place of the version, and still checks updates against the version.
+  </Step>
+</Steps>
+
+Uploading sends nothing to your devices. The largest file is 200 MB, unless your instance sets `ARCHIVE_UPLOAD_MAX_SIZE`.
+
+You upload versions in the web UI. The API and `nh` have no command for it.
+
+## Send it with a release
+
+<Tabs>
+  <Tab title="Web UI">
+    1. Open the deployment group and click **New release**.
+    2. Choose the **Firmware**. To update components only, keep the current release's firmware.
+    3. Under **Components**, pick a version for each key you want to update. The lists start at what the current release carries. **Send nothing** leaves those components as they are.
+    4. Read what the release will do, then click **Create release**.
+
+    The dialog lists the models on the group's devices that have a version uploaded.
+  </Tab>
+  <Tab title="API">
+    List the uploaded versions to find their UUIDs:
+
+    ```bash
+    curl -H "Authorization: Bearer $NERVES_HUB_TOKEN" \
+      https://manage.nervescloud.com/api/orgs/acme/products/my_app/component_artifacts
+    ```
+
+    Then pass them in `component_artifacts` when you [create a release](/deployments/releases). A release you create without that field carries none, whatever the previous release had.
+  </Tab>
+</Tabs>
+
+`nh deployment release create` has no option for component versions, so a release it creates carries none.
+
+A release can carry one version for each key of each model. You cannot change what it carries after you create it.
+
+### When devices get it
+
+| The release has | What happens |
+| --- | --- |
+| New firmware | The device updates its firmware first. It gets its component versions when it next connects, on the new firmware. |
+| The same firmware as before | Connected devices that run that firmware get the versions straight away. |
+
+A device gets nothing while its group is paused or its updates are off.
+
+<Warning>
+  A release that keeps the same firmware skips the group's [workflow](/concepts/deployment-workflows), and goes to every device on that firmware at once. To try it on a few devices first, release it to a smaller group.
+</Warning>
+
+With new firmware, the workflow's steps wait only for the firmware. A step can finish while its devices are still updating their components.
+
+## Follow the rollout
+
+The group's **Overview** tab counts components, not devices, for each version the release carries. It counts only devices that run the release's firmware.
+
+| Count | Meaning |
+| --- | --- |
+| First number, such as **12**/40 | Components that report the new version, however they got it |
+| **updating** | The device has started on them |
+| **waiting** | The device is waiting until it can reach them |
+| **failed** | The device gave up, or the component still reports another version |
+| **sent, can't confirm** | Installed, but the component has never reported that key |
+
+A component's failed update does not put its device in the [penalty box](/deployments/rollout-controls), and does not stop the device's other components.
+
+<Note>
+  The progress of each component's update on the device page is on the main branch and not in a tagged release as of NervesHub 2.6.1.
+</Note>
+
+### Retry what failed
+
+Open the model from the **Components** page. The **Didn't update** card lists each component that failed and why. Click **Retry all** to send all of them again.
+
+### Failure reasons
+
+| Reason | Meaning |
+| --- | --- |
+| `not_applicable` | The component is a different model, or the device can't install this format |
+| `download_failed` | The device could not fetch the file |
+| `checksum_mismatch` | The file did not match its checksum |
+| `rejected` | The component refused the file |
+| `install_failed` | Writing the file went wrong |
+| `rolled_back` | The component did not start on the new version, and the device put the old one back |
+| `unreachable` | The component stopped answering |
+| `cancelled` | The version left the release, or the device started a firmware update |
+| `interrupted` | The device restarted partway and could not carry on |
+| `other` | Anything else. Say what in `detail`. |
+
+## Delete a version
+
+Open the model and click the delete button beside the version. Components already running it keep it. You cannot delete a version that any release carries, including an earlier release.
+
+## Related pages
+
+- [Components extension](/extensions/components)
+- [Containers](/extensions/containers)
+- [Releases](/deployments/releases)
+- [Deployment workflows](/concepts/deployment-workflows)
+- [Update messages in the Device API](/device-api/extensions#updates)
