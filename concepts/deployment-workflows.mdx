@@ -320,7 +320,7 @@ On a group that already has a workflow, the card has three actions:
 
 ## Follow a rollout
 
-Each new release starts again at step 1. The group's status badge shows **Monitoring** while a monitor step watches, and **Awaiting approval** or **Stopped** when the release needs someone to act. The **Deployment groups** page lists those groups under **Needs you**.
+Each new release starts again at step 1, unless it keeps the current release's firmware. Then it [skips the workflow](/updates/components#when-devices-get-it). The group's status badge shows **Monitoring** while a monitor step watches, and **Awaiting approval** or **Stopped** when the release needs someone to act. The **Deployment groups** page lists those groups under **Needs you**.
 
 ### Approve a step
 
@@ -363,7 +363,7 @@ All of these actions need the `deployment_group:release:manage` permission. See 
 A step that is running has not failed, so it has no **Skip step** button, in the web UI or in Slack. To move the rollout on:
 
 - Remove the device from the deployment group, or delete the device. A device that has left the group no longer counts toward the step. In the web UI, open the device and click **Remove…** in the **Deployment group** row of the **Firmware updates** card.
-- Or create a new release. Each new release starts again at step 1.
+- Or create a new release. Each new release starts again at step 1, unless it keeps the current release's firmware.
 
 ## What a workflow changes on the group
 

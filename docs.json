@@ -91,7 +91,8 @@
               "updates/applying-updates",
               "updates/download-strategies",
               "updates/device-managed-updates",
-              "updates/archives"
+              "updates/archives",
+              "updates/components"
             ]
           },
           {
@@ -113,6 +114,8 @@
               "extensions/error-reports",
               "extensions/local-shell",
               "extensions/network-identity",
+              "extensions/components",
+              "extensions/containers",
               "extensions/metrics-and-alarms"
             ]
           },

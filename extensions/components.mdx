@@ -1,0 +1,320 @@
+---
+title: "Components extension"
+sidebarTitle: "Components"
+description: "Report the microcontrollers, Zigbee and Z-Wave nodes, USB peripherals and containers attached to a device, with their versions, readings and state."
+---
+
+A component is something a device is connected to or runs: a microcontroller on a UART, a Zigbee sensor paired to its radio, a USB peripheral, a container. The Components extension reports them to NervesHub, which lists them on the device page and counts them by model across the product.
+
+<Note>
+  Components are an early release. The web UI marks them with an **Early release** badge, and they may still change. Send feedback as a [GitHub issue](https://github.com/nerves-hub/nerves_hub_web/issues).
+</Note>
+
+## Requirements
+
+- NervesHub 2.6.0 or later.
+- The main branch of `nerves_hub_link`. The extension was merged after 2.15.0 and is not in a tagged release yet.
+- Code in your application that knows what is connected. `nerves_hub_link` cannot discover components for you.
+
+The list of components works on every instance. Charts, the state timeline and the history of each component need [ClickHouse](/hosting/feature-prerequisites#clickhouse).
+
+## Enable it
+
+<Steps>
+  <Step title="Use the main branch of nerves_hub_link">
+    ```elixir
+    # mix.exs
+    {:nerves_hub_link, github: "nerves-hub/nerves_hub_link", branch: "main"}
+    ```
+
+    Go back to a version requirement once a release includes the extension.
+  </Step>
+
+  <Step title="Add the extension to your firmware">
+    Components is not in the default `extension_modules` list, so name it:
+
+    ```elixir
+    # config/target.exs
+    config :nerves_hub_link,
+      extension_modules: [
+        NervesHubLink.Extensions.Components,
+        NervesHubLink.Extensions.Geo,
+        NervesHubLink.Extensions.Health,
+        NervesHubLink.Extensions.NetworkIdentity
+      ]
+    ```
+
+    <Warning>
+      `extension_modules` replaces the default list. Name every extension you want.
+    </Warning>
+  </Step>
+
+  <Step title="Report your components">
+    Implement `components_sync/1` in your [Client module](/updates/applying-updates), and return everything the device has:
+
+    ```elixir
+    defmodule MyApp.NervesHubLinkClient do
+      use NervesHubLink.Client
+
+      @impl NervesHubLink.Client
+      def components_sync(_opts) do
+        {:ok,
+         [
+           %{
+             namespace: "mcu",
+             vendor: "raspberrypi",
+             model: "rp2350",
+             serial: "e6614c311b4a2c2f",
+             name: "Power controller",
+             address: "UART0",
+             versions: %{firmware: "1.4.2"}
+           },
+           %{
+             namespace: "zigbee",
+             vendor: "1286",
+             model: "SNZB-02D",
+             serial: "00:12:4b:00:2a:3f:91:c7",
+             name: "Freezer probe A",
+             vendor_name: "Sonoff"
+           }
+         ]}
+      end
+    end
+    ```
+
+    If you don't have a Client module yet, name the new one in your config:
+
+    ```elixir
+    # config/target.exs
+    config :nerves_hub_link, client: MyApp.NervesHubLinkClient
+    ```
+
+    NervesHub asks for the list each time the device connects.
+  </Step>
+
+  <Step title="Turn it on for the product">
+    In **Product settings**, on the **General** tab, switch on **Components** in the **Device extensions** card. A product that existed before your instance was upgraded to 2.6.0 has it off.
+  </Step>
+
+  <Step title="Reconnect the device">
+    A device that was already connected picks up the extension the next time it connects. On the device's **Settings** tab, **Components** in the **Extensions** card is on by default.
+  </Step>
+</Steps>
+
+## Check that it works
+
+On the device, see what your callback returns:
+
+```elixir
+iex> MyApp.NervesHubLinkClient.components_sync(refresh: false)
+```
+
+Then see what `nerves_hub_link` accepted. This list is empty until NervesHub has asked for it:
+
+```elixir
+iex> NervesHubLink.Extensions.Components.components()
+```
+
+In NervesHub, open the device's **Components** tab. The tab only shows when the product has Components on.
+
+If your callback returns the right list and the tab is empty, run `NervesHubLink.Extensions.list()` and check that the extension shows `attached?: true`. If a component is missing from the accepted list, look in the device's log. A component that breaks a rule is logged and left out, and the others are still sent.
+
+## Describe a component
+
+| Field | Required | What to send |
+| --- | --- | --- |
+| `namespace` | Yes | The kind of component. It decides what goes in the next three fields. |
+| `vendor` | Yes | Who made it |
+| `model` | Yes | What it is |
+| `serial` | Yes | Which one it is. Unique within its namespace on this device. |
+| `name` | No | Your application's name for it, such as `Freezer probe A`. Shown in place of the model. |
+| `vendor_name`, `model_name` | No | Readable names for the vendor and model |
+| `hardware_revision` | No | A string |
+| `versions` | No | What the component holds and the version of each. See [Versions](#versions). |
+| `address` | No | Where it is on its bus, such as `UART0` or `node 9` |
+| `reachable` | No | `false` when the device has the component but could not reach it on its last try |
+| `last_seen_at` | No | When the device last heard from it. Leave it out if the device has no clock you trust. |
+| `state` | No | Its current state. See [Readings and state](#readings-and-state). |
+
+NervesHub counts components by `namespace`, `vendor` and `model` together, so write them the same way on every device.
+
+### Namespaces
+
+| Namespace | `vendor` | `model` | `serial` |
+| --- | --- | --- | --- |
+| `mcu` | Chip maker: `raspberrypi`, `st` | Part: `rp2350` | The chip's unique ID in hex |
+| `zigbee` | Manufacturer code, 4 hex digits | The Basic cluster's model identifier: `SNZB-02D` | IEEE address: `00:12:4b:00:2a:3f:91:c7` |
+| `zwave` | Manufacturer ID, 4 hex digits | Product type and product ID: `8002:0600` | The node's DSK, or home ID and node ID for a node without one: `e3a177c2:9` |
+| `ble` | Bluetooth SIG company identifier, 4 hex digits | Your choice | Device address: `c4:5b:be:01:22:9f` |
+| `usb` | Vendor ID, 4 hex digits | Product ID, 4 hex digits | Vendor ID, product ID and serial number: `0403:6001:A50285BI`. With no serial number, use the port path: `1a86:7523@1-1.3`. |
+| [`container`](/extensions/containers) | Registry host: `ghcr.io` | Repository: `nerves-hub/nerves-hub` | Compose project and service: `shop/web` |
+| `custom` | Your choice | Your choice | Your choice |
+
+Write hex in lower case with no `0x`. Use `custom` for anything that fits none of the others.
+
+### Choose a serial
+
+NervesHub uses `serial` to recognize a component from one report to the next. A component sent under a new `serial` is a new component with no history, and the old one shows as Missing.
+
+If a component has no serial number, use the first of these that it has:
+
+1. A hardware ID, such as a unique chip ID or a radio address.
+2. Its place on the device, when nothing else is connected there: `i2c-1:76`.
+3. Your application's own name for it: `freezer-probe-a`.
+4. Its model, if the device can only ever have one.
+
+<Warning>
+  Do not use a value that can change on its own, such as a list index or `ttyUSB0`.
+</Warning>
+
+### Versions
+
+`versions` names each thing a component holds, with its version as a string:
+
+```elixir
+versions: %{firmware: "2.2.1", keypad_config: "7"}
+```
+
+Use `firmware` for its firmware. Choose your own key for anything else, such as a configuration file or a calibration table, and keep the key the same from then on. Report a version for everything you want to [update](/updates/components), because NervesHub can't confirm an update to a version it has never seen.
+
+## Keep the list up to date
+
+NervesHub always receives the whole set, so there is no message for a component that has gone. Use the Client callback to report the set, and the functions below for changes that happen while the device is connected.
+
+### Answer when NervesHub asks
+
+`components_sync/1` gets a `refresh` option that says why NervesHub is asking:
+
+| `refresh` | When | What to do |
+| --- | --- | --- |
+| `false` | The device connected, or reported something about a component NervesHub doesn't know | Return what the device already knows |
+| `true` | Someone clicked **Ask the device to look again** | Check on each component first, then return them |
+
+```elixir
+defmodule MyApp.NervesHubLinkClient do
+  use NervesHubLink.Client
+
+  @impl NervesHubLink.Client
+  def components_sync(refresh: true) do
+    {:ok, Enum.map(MyApp.Zigbee.ping_all(), &MyApp.Zigbee.to_component/1)}
+  end
+
+  def components_sync(refresh: false) do
+    {:ok, Enum.map(MyApp.Zigbee.known_nodes(), &MyApp.Zigbee.to_component/1)}
+  end
+end
+```
+
+The list you return replaces the whole set, so include every component each time.
+
+A callback that returns `{:error, reason}`, raises, or takes longer than 30 seconds is logged, and the set is sent as it stood before. Change the limit with `refresh_timeout_seconds`:
+
+```elixir
+config :nerves_hub_link,
+  components: [refresh_timeout_seconds: 60]
+```
+
+### Report a change between syncs
+
+NervesHub does not ask on a schedule. When a component joins, leaves or changes while the device is connected, report it yourself:
+
+```elixir
+NervesHubLink.Extensions.Components.put_component(component)
+NervesHubLink.Extensions.Components.delete_component("zigbee", "00:12:4b:00:2a:3f:91:c7")
+```
+
+The set is sent five seconds after the last change, so pairing 20 sensors in a row sends one report. An unchanged set is not sent again.
+
+Make sure `components_sync/1` returns the change too. Otherwise the next sync undoes it.
+
+Delete only what the device no longer has. If it is still there but not answering, keep it in the set with `reachable: false`.
+
+### Report without a callback
+
+If your application already holds the full list and knows when it changes, it can call `set_components/1` with the whole set instead. Leave `components_sync/1` out of your Client, and NervesHub gets the last set you gave. **Ask the device to look again** then sends that same set, without checking anything.
+
+## Readings and state
+
+A reading is a number the component measures. A state is a named value that changes now and then, such as a lock being `locked` or `unlocked`.
+
+```elixir
+alias NervesHubLink.Extensions.Components
+
+Components.report_readings("zigbee", "00:12:4b:00:2a:3f:91:c7", %{temperature: -18.9, battery: 87})
+
+Components.report_state("zwave", "e3a177c2:9", :lock, :unlocked, detail: "by keypad, user 3")
+```
+
+Both need the component to be in the set already.
+
+NervesHub works out a reading's unit from its name:
+
+| Name | Unit |
+| --- | --- |
+| `temperature` | °C |
+| `humidity`, `battery` | % |
+| `co2` | ppm |
+| `voltage` | V |
+| `pm1`, `pm2_5`, `pm10` | µg/m³ |
+| `rssi` | dBm |
+
+Any other name is shown without a unit.
+
+Readings are sent at most once a second, many to a message. While the device is offline it holds the latest 600 reports, which you can change with `max_readings`.
+
+<Note>
+  Report every state a component has when your application starts, or include them in its `state` field. Each report replaces the component's stored state, so the first one after a reboot drops any state you have not reported yet.
+</Note>
+
+## See components in NervesHub
+
+### On a device
+
+The device's **Components** tab groups components by namespace. Each one has a status:
+
+| Status | Meaning |
+| --- | --- |
+| **Working** | The device listed it in its latest report and could reach it. |
+| **Missing** | The device could not reach it, or stopped listing it. |
+
+Neither readings nor state change the status. When a device goes offline, its components keep the status they had.
+
+Click a component to see its identity and versions, its readings over the last 6 hours, its state over the last 24 hours, and its recent history. A component that seldom reports gets 14 days of readings instead. With a role that can [update devices](/access/roles), you can also:
+
+- **Ask the device to look again.** The device has to be connected.
+- **Forget component.** This removes it from the list and the product's counts. It comes back if the device lists it again.
+
+<Note>
+  The **Components** card on the **Details** tab, and the progress of each component's update, are on the main branch and not in a tagged release as of NervesHub 2.6.1.
+</Note>
+
+### Across the product
+
+Select **Components** in the sidebar to see every model in the product: how many there are, how many are missing, and which versions they run. The sidebar link shows how many are missing. A member whose role is limited to some devices does not see this page.
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| Components in one report | 500 |
+| Components kept for a device, missing ones included | 1,000. Past that, NervesHub forgets the ones missing longest. |
+| States for a component | 8 |
+| Keys in `versions` | 16 |
+| Different readings shown for a component | 20, the most recently reported |
+| Reading history | 30 days |
+| Component history, state changes included | 90 days |
+
+Turning the extension off stops new reports and keeps what is stored.
+
+## Updating components
+
+A deployment group's release can carry new versions for components as well as the device's firmware, and your application installs them. See [Updating components](/updates/components).
+
+## Related pages
+
+- [Updating components](/updates/components)
+- [Containers](/extensions/containers)
+- [Extensions overview](/extensions/overview)
+- [Components messages in the Device API](/device-api/extensions#components)
+- [Health extension](/extensions/health)
+- [Feature prerequisites](/hosting/feature-prerequisites#clickhouse)

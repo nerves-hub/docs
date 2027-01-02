@@ -82,6 +82,7 @@ Every extension and the versions the platform implements, newest first. Old and 
 | `local_shell` | `0.0.1` | A shell on the device |
 | `network_identity` | `0.0.1` | Identities the device holds on networks NervesHub does not run |
 | `error_reports` | `0.1.0` | Exceptions and explicit error reports, grouped into issues |
+| `components` | `0.1.0` | What the device is connected to, with versions, readings, state and updates |
 
 `logging` is the only extension with more than one version in service, which makes it the one worth testing a client's negotiation against.
 
@@ -101,6 +102,7 @@ A device may declare any version that satisfies the platform's requirement for a
 | `local_shell` | Yes, with `ExPTY` | Yes | No | No |
 | `network_identity` | Yes | Yes | No | No |
 | `error_reports` | Yes | No | No | No |
+| `components` | Main branch only | No | No | No |
 
 Devices on `nerves_hub_link` send metrics and alarms inside `health:report`. Configuration for that library is in the [extension guides](/extensions/overview).
 
@@ -301,6 +303,176 @@ Device vitals go in `context`, under whatever names the device uses. `uptime_ms`
 `firmware_uuid` is a field of its own. It is carried on the issue as well as the occurrence, and the platform fills it in from the device's connection when a report omits it.
 
 Full contract: [`docs/error_reports.md`](https://github.com/nerves-hub/nerves_hub_web/blob/main/docs/error_reports.md).
+
+## components
+
+What the device is connected to, sent as one whole set. Optional messages carry what components measure, the state they are in, and updates to what they hold. NervesHub 2.6.0 and later.
+
+```text
+server -> device   components:sync                    {} or {"refresh": true}
+device -> server   components:snapshot                {"components": [{...}, {...}]}
+device -> server   components:readings                {"reports": [{...}, {...}]}
+device -> server   components:state                   {"namespace": "zwave", "serial": "...", "state": "lock", "value": "unlocked"}
+server -> device   components:target_versions         {"artifacts": [{...}]}
+device -> server   components:update_status           {"update_id": "...", "serial": "...", "status": "installing"}
+device -> server   components:request_target_versions {}
+```
+
+A client that only lists components needs the first two.
+
+### Snapshots
+
+The platform sends `components:sync` as soon as the extension is attached, and the device must answer every one with `components:snapshot`. `refresh` is `true` when a person asked the device to look again, so check on each component before answering if you can.
+
+```json
+{
+  "components": [
+    {
+      "namespace": "zwave",
+      "vendor": "0129",
+      "model": "8002:0600",
+      "serial": "e3a177c2:9",
+      "name": "Office lock",
+      "address": "node 9",
+      "versions": {"firmware": "2.2.1", "keypad_config": "7"},
+      "state": {"lock": "unlocked"},
+      "reachable": false,
+      "last_seen_at": "2026-11-24T07:12:40Z"
+    }
+  ]
+}
+```
+
+List **every** component the device has, reachable or not. One that is left out is marked missing. Send a snapshot whenever the set or anything in it changes, five seconds after the change, so that several changes go in one message. An empty list means the device has no components.
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `namespace` | yes | Lower case letters, digits and `_`, starting with a letter, at most 32 characters. See the [namespace conventions](/extensions/components#namespaces). |
+| `vendor`, `model` | yes | Strings. With `namespace`, they are the component's model. |
+| `serial` | yes | A string that stays the same for this component. Unique within its namespace on the device. |
+| `name`, `vendor_name`, `model_name`, `hardware_revision`, `address` | no | Strings |
+| `versions` | no | `{key: version}`, both strings. Keys follow the `namespace` rule. At most 16. |
+| `state` | no | `{name: value}`. Replaces the component's stored state. Leave it out to say nothing about state. At most 8. |
+| `reachable` | no | Defaults to `true`. |
+| `last_seen_at` | no | ISO 8601 with an offset. Ignored when more than 1 hour ahead of the platform's clock or more than 72 hours behind it. |
+
+<Warning>
+  A snapshot with one invalid entry is rejected whole, and nothing stored changes. That includes a missing or empty required field, a field of the wrong type, a string over 255 characters, two entries with the same `namespace` and `serial`, or more than 500 entries. The platform logs the rejection and sends nothing back.
+</Warning>
+
+The rate limit is one snapshot every ten seconds per device, with a burst of three. When the platform drops a snapshot, it sends `components:sync` thirty seconds later.
+
+### Readings
+
+```json
+{
+  "reports": [
+    {
+      "namespace": "zigbee",
+      "serial": "00:12:4b:00:2a:3f:91:c7",
+      "timestamp": "2026-11-24T10:40:00Z",
+      "metrics": {"temperature": -18.9, "battery": 87}
+    }
+  ]
+}
+```
+
+- All four fields are required. A report missing one is skipped, and the rest are stored.
+- At most **60 reports** per message, for any mix of components.
+- A `timestamp` more than **24 hours** behind the platform's clock, or more than **1 hour** ahead, is skipped.
+- A name is lower case letters, digits and `_`, starting with a letter, at most 64 characters. At most **20 names** per report are kept, in sorted order. A value that is not a number is dropped.
+- One message per second per device, with a burst of five.
+
+### State changes
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `namespace`, `serial` | yes | The component |
+| `state` | yes | What changed. Follows the same rule as a reading's name. |
+| `value` | yes | A string of at most 64 characters |
+| `changed_at` | no | ISO 8601 with an offset. Believed within the same limits as `last_seen_at`. Otherwise the arrival time is used. |
+| `detail` | no | Who or what changed it, at most 255 characters |
+
+Send the state in snapshots too, so that a change the platform missed is put right by the next one. The rate limit is five a second per device, with a burst of twenty. When the platform drops a change, it sends `components:sync` thirty seconds later.
+
+A reading or state change for a component no snapshot has listed is ignored, and the platform asks for a snapshot.
+
+### Updates
+
+A deployment release can carry artifacts for a device's components. See [Updating components](/updates/components) for the whole process. The platform sends `components:target_versions` with the whole list:
+
+- when the extension attaches
+- when the device's group gets a release that keeps its firmware, or is resumed
+- when a person retries an update
+
+The device must be running the release's firmware. A device in a paused group, or with its updates off, is sent nothing.
+
+```json
+{
+  "artifacts": [
+    {
+      "update_id": "6f1c2a9e-3d4b-4f0a-9b1e-7c2d5e8f0a13",
+      "namespace": "zigbee",
+      "vendor": "1286",
+      "model": "SNZB-02D",
+      "key": "firmware",
+      "version": "0x00001006",
+      "label": "1.0.6",
+      "format": "zigbee_ota",
+      "url": "https://...",
+      "size": 233472,
+      "sha256": "e20b7c44...91af",
+      "expires_at": "2026-12-03T10:42:00Z"
+    }
+  ]
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `update_id` | Names this artifact on this device. Send it back in every status. The same `update_id` is the same update, however often the list is sent. |
+| `key`, `version` | The component is up to date when it reports `version` under `key` in its `versions`. Compared as an exact string. |
+| `label` | Optional. A readable version, never compared. |
+| `format` | `uf2`, `zigbee_ota`, `docker_archive`, `image_reference` or `binary` |
+| `url`, `size`, `sha256`, `expires_at` | The file to download. Every format has these except `image_reference`. |
+
+The two container formats carry other fields, described in the full contract. See [Containers](/extensions/containers) for how to use them.
+
+<Warning>
+  Artifacts are not signed, unlike firmware. Check the file against `sha256` before you install it. That proves only that the device got the file NervesHub named. Anyone who can create a release can send any artifact, so a device that needs more has to check the file against a key of its own.
+</Warning>
+
+For each artifact, the device finds its components of that model that do not report the version yet and installs it on them, in whatever order suits it. It reports each component with `components:update_status`:
+
+```json
+{
+  "update_id": "6f1c2a9e-3d4b-4f0a-9b1e-7c2d5e8f0a13",
+  "serial": "00:12:4b:00:2a:3f:91:c7",
+  "status": "installing",
+  "progress": 40
+}
+```
+
+| `status` | Meaning |
+| --- | --- |
+| `queued` | Accepted, and waiting for others ahead of it. |
+| `waiting` | Cannot start until the component can be reached. Say why in `detail`. |
+| `downloading` | The device is fetching the artifact. |
+| `installing` | The component is taking it. |
+| `installed` | The device has done its part. The next snapshot decides whether it worked. |
+| `retrying` | A try failed and the device will try again. Needs a `reason`. Send `attempt`, counted from 1. |
+| `failed` | The device has given up on this `update_id`. Needs a `reason`. |
+
+`reason` is one of `not_applicable`, `download_failed`, `checksum_mismatch`, `rejected`, `install_failed`, `rolled_back`, `unreachable`, `cancelled`, `interrupted` or `other`. `progress` is a whole number from 0 to 100. `detail` is at most 255 characters.
+
+- **Send a snapshot after an install.** The update is done when the component reports the new version. If it reports another version, the update has failed.
+- **Retry on the device.** The platform never retries. Wait longer between tries, and do not retry `not_applicable`.
+- **Stop what is no longer wanted.** When an artifact leaves the list, or the device starts a firmware update, report each component that has not started installing as `failed` with `cancelled`. Let one that is installing finish.
+- **Ask for new URLs.** After `expires_at`, send `components:request_target_versions`. The platform answers at most once a minute.
+
+Send progress at most once a second per component. The limit is five progress messages a second per device, with a burst of twenty, and the platform drops any over it.
+
+Full contract: [`docs/components.md`](https://github.com/nerves-hub/nerves_hub_web/blob/main/docs/components.md) and, for containers, [`docs/containers.md`](https://github.com/nerves-hub/nerves_hub_web/blob/main/docs/containers.md).
 
 ---
 

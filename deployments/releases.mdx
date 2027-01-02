@@ -23,12 +23,13 @@ The `nh deployment release` commands need a NervesHub server that has the deploy
 | --------------- | -------------------------------------------------------------------------------------------- | ---------------- |
 | Firmware        | The firmware devices are updated to. Required. It must belong to the group's product.         | No               |
 | Archive         | An optional [archive](/updates/archives) sent to devices along with the firmware.             | No               |
+| Components      | Optional new versions for the device's [components](/updates/components). Needs NervesHub 2.6.0. | No               |
 | Description     | A short description, up to 100 characters.                                                    | No               |
 | Notes           | Longer notes, up to 1,000 characters.                                                         | No               |
 | Required        | Whether devices must install this release before any newer one. Off by default.               | Yes              |
 | Connecting code | Elixir a device runs when it connects while it runs this release, and where that code runs relative to the group's. See [Connecting code](/deployments/connecting-code). | Yes |
 
-To send different firmware, create a new release. NervesHub refuses a release with the same firmware and archive as the current release.
+To send different firmware, create a new release. NervesHub refuses a release with the same firmware, archive and component versions as the current release.
 
 ## Create a release
 
@@ -42,7 +43,7 @@ To send different firmware, create a new release. NervesHub refuses a release wi
         The **Firmware** list offers firmware for the group's platform and architecture, newest first.
       </Step>
       <Step title="Describe the release">
-        Fill in **Description** and, if you want, **Notes** and **Archive**.
+        Fill in **Description** and, if you want, **Notes** and **Archive**. If the group's devices have components with versions uploaded, pick those under [**Components**](/updates/components).
       </Step>
       <Step title="Set the options">
         Turn on **Required release** if every device must pass through this release. Expand **Connecting code** to give the release its own code.
@@ -85,7 +86,7 @@ To send different firmware, create a new release. NervesHub refuses a release wi
 
 The group starts sending a release as soon as it is created. If the group is paused, it sends the release once you resume it.
 
-In a group with a [workflow](/concepts/deployment-workflows), each new release starts again at step 1.
+In a group with a [workflow](/concepts/deployment-workflows), each new release starts again at step 1. A release that keeps the current firmware, such as one that only [updates components](/updates/components), skips the workflow.
 
 <Note>
   To upload firmware and create a release in one command, use `nh firmware upload --deploy <group>`. See [Create and activate deployment groups](/setup/deployments#upload-and-release-in-one-command).
